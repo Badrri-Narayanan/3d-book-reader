@@ -1,5 +1,9 @@
 # Bookscape 3D
 
+[![Build, test and deploy](https://github.com/Badrri-Narayanan/3d-book-reader/actions/workflows/deploy.yml/badge.svg)](https://github.com/Badrri-Narayanan/3d-book-reader/actions/workflows/deploy.yml)
+
+**Live:** https://badrri-narayanan.github.io/3d-book-reader/ · open the built-in sample straight away at [#/read/sample](https://badrri-narayanan.github.io/3d-book-reader/#/read/sample).
+
 Read your PDF and EPUB books as physical 3D books in the browser: covers with thickness, a rounded spine, page stacks that grow and shrink as you read, and pages that bend and curl under your finger. Everything runs client-side. There is no backend, and your books never leave your device.
 
 - **Two visual worlds.** *Photorealistic* is a cloth-bound hardcover with foil lettering on a walnut desk under warm light. *Stylized* is a lacquered, softly coloured book in a gradient studio. Both use the same engine and document model, and switching themes never loses your place.
@@ -82,9 +86,13 @@ src/
 
 ## Deploying to GitHub Pages
 
-1. Push this repository to GitHub, for example as `bookscape-3d`.
+This repository deploys automatically: every push to `main` runs `.github/workflows/deploy.yml`, which installs dependencies, type-checks, runs the unit, UI and Playwright tests, builds the site, uploads `dist/` and deploys it to https://badrri-narayanan.github.io/3d-book-reader/. Pull requests run the same build and tests without deploying.
+
+To deploy your own fork:
+
+1. Fork or push the repository to your GitHub account.
 2. In the repository, go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
-3. Push to `main`. The workflow in `.github/workflows/deploy.yml` installs dependencies, type-checks, runs the unit, UI and Playwright tests, builds the site, uploads `dist/` and deploys it.
+3. Push to `main` (or re-run the workflow from the **Actions** tab).
 4. The site will be published at `https://<username>.github.io/<repository>/`.
 
 The build uses relative asset URLs (`base: './'`) and hash routing (`#/read/<id>`), so it works under any repository subpath, at a custom domain root, and after a browser refresh on any route, with no 404 redirect needed. The pdf.js worker is emitted as a hashed asset next to the bundle. If you need an absolute base, run `BASE_PATH=/my-repo/ npm run build`. The end-to-end tests deliberately serve the build under `/bookscape-3d/` to prove that the subpath works.
