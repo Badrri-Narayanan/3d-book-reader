@@ -100,6 +100,8 @@ export function useReaderSession(bookId: string) {
         onError: (i) => store.setState({ error: `Page ${i + 1} could not be rendered.` }),
       });
       local = { adapter, controller, textures };
+      // Debug handle for development only (stripped from production builds).
+      if (import.meta.env.DEV) (window as unknown as { __bookscape?: unknown }).__bookscape = { controller, textures };
       internals.current = { adapter, record, disposed: false };
 
       controller.onCommit((e) => {

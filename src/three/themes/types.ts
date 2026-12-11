@@ -3,7 +3,7 @@ import type { ThemeId } from '../../types/settings';
 export interface ThemeVisuals {
   id: ThemeId;
   label: string;
-  paper: { color: string; backTint: string; roughness: number; grain: number; edge: string };
+  paper: { color: string; backTint: string; roughness: number; grain: number; edge: string; translucency: number };
   cover: {
     kind: 'cloth' | 'leather' | 'lacquer';
     roughness: number;
@@ -26,6 +26,8 @@ export interface ThemeVisuals {
     key: { color: string; intensity: number; position: [number, number, number] };
     fill: { sky: string; ground: string; intensity: number };
     ambient: number;
+    /** Shadow darkness (0..1) and PCF blur radius in shadow-map texels. */
+    shadow: { intensity: number; radius: number };
     envIntensity: number;
     rim?: { color: string; intensity: number; position: [number, number, number] };
   };

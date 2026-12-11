@@ -109,7 +109,7 @@ export function BookScene({ session, chrome }: Props) {
     >
       <Canvas
         key={`${quality.antialias}`}
-        shadows={quality.shadows ? { type: THREE.PCFSoftShadowMap } : false}
+        shadows={quality.shadows ? { type: THREE.PCFShadowMap } : false}
         dpr={quality.dpr}
         frameloop="demand"
         gl={{ antialias: quality.antialias, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }}

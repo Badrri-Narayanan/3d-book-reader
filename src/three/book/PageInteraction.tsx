@@ -75,6 +75,17 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
       return 1 - (x - g.startX) / Math.max(0.05, W - g.startX);
     };
 
+    // Pointer capture throws NotFoundError for pointers that are no longer active (e.g. after
+    // pointercancel). A throw here must never prevent a drag from being released.
+    const capture = (id: number, on: boolean) => {
+      try {
+        if (on) el.setPointerCapture(id);
+        else if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+      } catch {
+        /* pointer already gone */
+      }
+    };
+
     const setControls = (enabled: boolean) => {
       if (controlsRef.current) controlsRef.current.enabled = enabled;
     };
@@ -100,7 +111,7 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
       }
       setControls(false);
       gesture = { pointerId: e.pointerId, side: p.x >= 0 ? 'right' : 'left', startX: p.x, startZ: p.z, sx: e.clientX, sy: e.clientY, dragging: false, lastP: 0, lastT: performance.now(), velocity: 0 };
-      el.setPointerCapture?.(e.pointerId);
+      capture(e.pointerId, true);
     };
 
     const onMove = (e: PointerEvent) => {
@@ -136,7 +147,6 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
       const g = gesture;
       if (!g || e.pointerId !== g.pointerId) return;
       gesture = null;
-      el.releasePointerCapture?.(e.pointerId);
       if (g.dragging) {
         // Stale velocity (finger rested before lifting) shouldn't fling the page.
         const v = performance.now() - g.lastT > 120 ? 0 : g.velocity;
@@ -146,6 +156,7 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
         else nav?.prev();
       }
       setControls(true);
+      capture(e.pointerId, false);
     };
 
     const onDblClick = (e: MouseEvent) => {

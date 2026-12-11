@@ -29,9 +29,18 @@ export function Lighting({ theme, quality }: { theme: ThemeVisuals; quality: Qua
     cam.updateProjectionMatrix();
     light.shadow.bias = -0.0004;
     light.shadow.normalBias = 0.012;
-    light.shadow.radius = 4;
     invalidate();
   }, [quality.shadowMapSize, invalidate]);
+
+  // Softer, lighter shadows: a page casts a diffuse shade on paper, not an ink-dark silhouette.
+  useEffect(() => {
+    const light = key.current;
+    if (!light) return;
+    light.shadow.intensity = s.shadow.intensity;
+    // Scale the blur with map resolution so softness looks the same at every quality level.
+    light.shadow.radius = s.shadow.radius * (quality.shadowMapSize / 2048);
+    invalidate();
+  }, [s.shadow.intensity, s.shadow.radius, quality.shadowMapSize, invalidate]);
 
   return (
     <>

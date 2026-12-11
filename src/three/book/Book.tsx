@@ -273,6 +273,9 @@ export function Book({ session, dims, theme, quality }: Props) {
       g.computeVertexNormals();
       g.computeBoundingSphere();
       mats.pool[i].setPages(tex(2 * a.leaf), tex(2 * a.leaf + 1));
+      // A lifted page turns away from the lamp but stays bright from bounce and
+      // transmitted light; zero at rest so the leaf matches the static page exactly.
+      mats.pool[i].paper.uTranslucent.value = theme.paper.translucency * Math.sin(Math.PI * a.p);
     }
 
     // Covers, hinge and spine.
@@ -315,7 +318,9 @@ export function Book({ session, dims, theme, quality }: Props) {
           material={mats.pool[i]}
           visible={false}
           castShadow={shadows}
-          receiveShadow={shadows}
+          // A thin double-sided sheet that receives its own shadow shows acne and a flat
+          // grey band along the curl; the leaf is shaded by its own normals instead.
+          receiveShadow={false}
           frustumCulled={false}
         />
       ))}

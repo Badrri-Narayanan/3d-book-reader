@@ -16,6 +16,8 @@ export interface PaperUniforms {
   uGrain: { value: number };
   uGutter: { value: number };
   uBackTint: { value: THREE.Color };
+  /** Light reaching a lifted leaf by bounce and through the thin sheet (0 when lying flat). */
+  uTranslucent: { value: number };
 }
 
 /**
@@ -33,6 +35,7 @@ export class PaperMaterial extends THREE.MeshStandardMaterial {
       uGrain: { value: params.grain },
       uGutter: { value: params.gutter },
       uBackTint: { value: new THREE.Color(1, 1, 1) },
+      uTranslucent: { value: 0 },
     };
     this.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.paper);
@@ -44,6 +47,7 @@ uniform sampler2D uBackMap;
 uniform float uGrain;
 uniform float uGutter;
 uniform vec3 uBackTint;
+uniform float uTranslucent;
 float paperHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float paperNoise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p);
@@ -65,10 +69,12 @@ float paperNoise(vec2 p) {
   float gut = smoothstep(0.0, uGutter, vMapUv.x);
   diffuseColor.rgb *= mix(0.62, 1.0, gut);
 #endif`,
-        );
+        )
+        // Scaled by the page's own colour (after the texture), so ink stays dark while paper glows.
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uTranslucent;');
     };
     // Variants with the same chunks can share a program.
-    this.customProgramCacheKey = () => 'paper-v1';
+    this.customProgramCacheKey = () => 'paper-v2';
   }
 
   setPages(front: THREE.Texture | null, back: THREE.Texture | null) {
