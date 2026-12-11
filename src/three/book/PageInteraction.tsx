@@ -1,0 +1,194 @@
+import { useEffect } from 'react';
+import { useThree } from '@react-three/fiber';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import * as THREE from 'three';
+import type { BookSession } from './BookSession';
+import type { BookDims } from './BookDimensions';
+import type { NavActions } from '../../store/readerStore';
+
+interface Props {
+  session: BookSession;
+  dims: BookDims;
+  container: React.RefObject<HTMLElement | null>;
+  controlsRef: React.MutableRefObject<OrbitControlsImpl | null>;
+  nav: NavActions | null;
+  wheelZoom: boolean;
+  onResetCamera: () => void;
+}
+
+interface Gesture {
+  pointerId: number;
+  side: 'left' | 'right';
+  startX: number;
+  startZ: number;
+  sx: number;
+  sy: number;
+  dragging: boolean;
+  lastP: number;
+  lastT: number;
+  velocity: number;
+}
+
+const DRAG_THRESHOLD_PX = 7;
+
+/**
+ * Pointer Events (mouse, pen and touch share one code path) for turning pages.
+ *
+ * Listeners are attached in the *capture* phase on the scene's container, so they run
+ * before OrbitControls. A press that lands on a page is claimed (propagation stopped)
+ * and orbiting is disabled for that gesture; presses elsewhere fall through to the
+ * camera controls. Taps turn a page; drags bend it under the finger; release completes
+ * or settles back depending on position and flick velocity.
+ */
+export function PageInteraction({ session, dims, container, controlsRef, nav, wheelZoom, onResetCamera }: Props) {
+  const camera = useThree((s) => s.camera);
+
+  useEffect(() => {
+    const el = container.current;
+    if (!el) return;
+    const { controller, motion } = session;
+    const raycaster = new THREE.Raycaster();
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const hit = new THREE.Vector3();
+    let gesture: Gesture | null = null;
+    const activePointers = new Set<number>();
+    let wheelAccum = 0;
+    let wheelCooldown = 0;
+
+    const project = (clientX: number, clientY: number): THREE.Vector3 | null => {
+      const r = el.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      plane.constant = -(dims.coverT + dims.block * 0.5);
+      return raycaster.ray.intersectPlane(plane, hit) ? hit.clone() : null;
+    };
+
+    const onBook = (p: THREE.Vector3, open: boolean) => {
+      const zOk = Math.abs(p.z) <= dims.H / 2 + dims.overhang;
+      if (!open) return zOk && Math.abs(p.x) <= dims.W / 2 + dims.overhang + dims.block;
+      return zOk && Math.abs(p.x) <= dims.W + dims.overhang;
+    };
+
+    const progressFor = (g: Gesture, x: number) => {
+      const W = dims.W;
+      if (g.side === 'right') return (g.startX - x) / Math.max(0.05, g.startX + W);
+      return 1 - (x - g.startX) / Math.max(0.05, W - g.startX);
+    };
+
+    const setControls = (enabled: boolean) => {
+      if (controlsRef.current) controlsRef.current.enabled = enabled;
+    };
+
+    const onDown = (e: PointerEvent) => {
+      activePointers.add(e.pointerId);
+      if (gesture && activePointers.size > 1) {
+        // Second finger: hand over to pinch-zoom.
+        if (gesture.dragging) controller.cancelDrag();
+        gesture = null;
+        setControls(true);
+        return;
+      }
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const p = project(e.clientX, e.clientY);
+      if (!p) return;
+      const open = motion.openness > 0.98;
+      if (!onBook(p, open)) return;
+      e.stopPropagation();
+      if (!open) {
+        if (motion.openness < 0.02) nav?.open();
+        return;
+      }
+      setControls(false);
+      gesture = { pointerId: e.pointerId, side: p.x >= 0 ? 'right' : 'left', startX: p.x, startZ: p.z, sx: e.clientX, sy: e.clientY, dragging: false, lastP: 0, lastT: performance.now(), velocity: 0 };
+      el.setPointerCapture?.(e.pointerId);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      const g = gesture;
+      if (!g || e.pointerId !== g.pointerId) return;
+      if (!g.dragging) {
+        if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < DRAG_THRESHOLD_PX) return;
+        const dir = g.side === 'right' ? 1 : -1;
+        const corner = THREE.MathUtils.clamp(g.startZ / (dims.H / 2), -1, 1);
+        if (!controller.beginDrag(dir, corner)) {
+          gesture = null;
+          setControls(true);
+          return;
+        }
+        g.dragging = true;
+        g.lastP = g.side === 'right' ? 0 : 1;
+      }
+      e.preventDefault();
+      const p = project(e.clientX, e.clientY);
+      if (!p) return;
+      const prog = THREE.MathUtils.clamp(progressFor(g, p.x), 0, 1);
+      const now = performance.now();
+      const dt = Math.max(1, now - g.lastT) / 1000;
+      const along = g.side === 'right' ? prog - g.lastP : g.lastP - prog;
+      g.velocity = g.velocity * 0.6 + (along / dt) * 0.4;
+      g.lastP = prog;
+      g.lastT = now;
+      controller.updateDrag(prog);
+    };
+
+    const onUp = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      const g = gesture;
+      if (!g || e.pointerId !== g.pointerId) return;
+      gesture = null;
+      el.releasePointerCapture?.(e.pointerId);
+      if (g.dragging) {
+        // Stale velocity (finger rested before lifting) shouldn't fling the page.
+        const v = performance.now() - g.lastT > 120 ? 0 : g.velocity;
+        controller.endDrag(v);
+      } else if (e.type === 'pointerup') {
+        if (g.side === 'right') nav?.next();
+        else nav?.prev();
+      }
+      setControls(true);
+    };
+
+    const onDblClick = (e: MouseEvent) => {
+      const p = project(e.clientX, e.clientY);
+      if (!p || !onBook(p, motion.openness > 0.98)) onResetCamera();
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      // Trackpad pinch arrives as ctrl+wheel: always allowed (explicit zoom gesture).
+      if (e.ctrlKey || wheelZoom) return;
+      e.stopPropagation();
+      e.preventDefault();
+      // Two-finger horizontal swipe on a trackpad turns pages.
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        const now = performance.now();
+        if (now < wheelCooldown) return;
+        wheelAccum += e.deltaX;
+        if (Math.abs(wheelAccum) > 60) {
+          if (wheelAccum > 0) nav?.next();
+          else nav?.prev();
+          wheelAccum = 0;
+          wheelCooldown = now + 550;
+        }
+      }
+    };
+
+    el.addEventListener('pointerdown', onDown, { capture: true });
+    el.addEventListener('pointermove', onMove, { capture: true, passive: false });
+    el.addEventListener('pointerup', onUp, { capture: true });
+    el.addEventListener('pointercancel', onUp, { capture: true });
+    el.addEventListener('dblclick', onDblClick);
+    el.addEventListener('wheel', onWheel, { capture: true, passive: false });
+    return () => {
+      el.removeEventListener('pointerdown', onDown, { capture: true });
+      el.removeEventListener('pointermove', onMove, { capture: true });
+      el.removeEventListener('pointerup', onUp, { capture: true });
+      el.removeEventListener('pointercancel', onUp, { capture: true });
+      el.removeEventListener('dblclick', onDblClick);
+      el.removeEventListener('wheel', onWheel, { capture: true });
+      if (gesture?.dragging) controller.cancelDrag();
+      setControls(true);
+    };
+  }, [session, dims, container, controlsRef, nav, wheelZoom, onResetCamera, camera]);
+
+  return null;
+}

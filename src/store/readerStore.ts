@@ -1,0 +1,94 @@
+import { create } from 'zustand';
+import type { Bookmark, TocEntry } from '../types/book';
+
+export type Side = 'left' | 'right';
+export type EffectiveLayout = 'single' | 'double';
+
+/** Pages visible at a leaf position: left = verso of the previous leaf, right = recto of the next. */
+export function spreadPages(position: number, pageCount: number): { left: number | null; right: number | null } {
+  const l = 2 * position - 1;
+  const r = 2 * position;
+  return { left: l >= 0 && l < pageCount ? l : null, right: r < pageCount ? r : null };
+}
+
+/** The page the reader is "on" — what the indicator shows and what progress saves. */
+export function currentPageFor(position: number, focus: Side, layout: EffectiveLayout, pageCount: number): number {
+  const { left, right } = spreadPages(position, pageCount);
+  if (layout === 'single') return (focus === 'left' ? left ?? right : right ?? left) ?? 0;
+  return left ?? right ?? Math.max(0, pageCount - 1);
+}
+
+/** Leaf position and focused side that show page `index`. */
+export function locateAt(index: number): { position: number; focus: Side } {
+  return { position: Math.ceil(index / 2), focus: index % 2 === 1 ? 'left' : 'right' };
+}
+
+export interface NavActions {
+  next: () => void;
+  prev: () => void;
+  goToPage: (index: number) => void;
+  open: () => void;
+  close: () => Promise<void>;
+}
+
+export type Overlay = null | 'toc' | 'settings' | 'bookmarks' | 'menu' | 'shortcuts';
+export type CameraCommand = 'zoomIn' | 'zoomOut' | 'reset';
+
+interface ReaderState {
+  bookId: string | null;
+  title: string;
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  loadProgress: number;
+  loadLabel: string;
+  error: string | null;
+  pageCount: number;
+  position: number;
+  focus: Side;
+  layout: EffectiveLayout;
+  isOpen: boolean;
+  /** True while the pages are being re-typeset after a typography change. */
+  repaginating: boolean;
+  reflowable: boolean;
+  toc: TocEntry[];
+  bookmarks: Bookmark[];
+  overlay: Overlay;
+  chromeVisible: boolean;
+  nav: NavActions | null;
+  camera: { command: CameraCommand | null; nonce: number };
+  set: (patch: Partial<ReaderState>) => void;
+  setOverlay: (overlay: Overlay) => void;
+  cameraCommand: (command: CameraCommand) => void;
+  reset: () => void;
+}
+
+const INITIAL = {
+  bookId: null,
+  title: '',
+  status: 'idle' as const,
+  loadProgress: 0,
+  loadLabel: '',
+  error: null,
+  pageCount: 0,
+  position: 0,
+  focus: 'right' as Side,
+  layout: 'double' as EffectiveLayout,
+  isOpen: false,
+  repaginating: false,
+  reflowable: false,
+  toc: [],
+  bookmarks: [],
+  overlay: null,
+  chromeVisible: true,
+  nav: null,
+  camera: { command: null, nonce: 0 },
+};
+
+export const useReaderStore = create<ReaderState>((set, get) => ({
+  ...INITIAL,
+  set: (patch) => set(patch),
+  setOverlay: (overlay) => set({ overlay }),
+  cameraCommand: (command) => set({ camera: { command, nonce: get().camera.nonce + 1 } }),
+  reset: () => set({ ...INITIAL, camera: { command: null, nonce: get().camera.nonce } }),
+}));
+
+export const selectCurrentPage = (s: ReaderState) => currentPageFor(s.position, s.focus, s.layout, s.pageCount);
