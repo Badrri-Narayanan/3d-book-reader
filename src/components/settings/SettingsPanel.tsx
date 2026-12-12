@@ -2,8 +2,7 @@ import type { ReactNode } from 'react';
 import { Panel } from '../common/Panel';
 import { useReaderStore } from '../../store/readerStore';
 import { effectiveQuality, useSettingsStore, type MotionPreference } from '../../store/settingsStore';
-import { useThemeStore } from '../../store/themeStore';
-import { ThemeSwitch } from '../reader-toolbar/ThemeSwitch';
+import { useBookStore } from '../../store/bookStore';
 import type { LayoutPreference, QualityPreference, Typography } from '../../types/settings';
 import { IconMinus, IconPlus } from '../common/Icons';
 
@@ -55,34 +54,31 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
   );
 }
 
-export function SettingsPanel({ reflowable, compactExtras }: { reflowable: boolean; compactExtras?: ReactNode }) {
+export function SettingsPanel({ reflowable }: { reflowable: boolean }) {
   const overlay = useReaderStore((s) => s.overlay);
   const setOverlay = useReaderStore((s) => s.setOverlay);
   const repaginating = useReaderStore((s) => s.repaginating);
+  const rtl = useReaderStore((s) => s.rtl);
+  const bookId = useReaderStore((s) => s.bookId);
   const settings = useSettingsStore();
-  const environment = useThemeStore((s) => s.environment);
-  const setEnvironment = useThemeStore((s) => s.setEnvironment);
-  const theme = useThemeStore((s) => s.theme);
   const t = settings.typography;
   const setT = (patch: Partial<Typography>) => settings.setTypography(patch);
-  const open = overlay === 'settings' || overlay === 'menu';
+  const open = overlay === 'settings';
   const actual = effectiveQuality(settings);
+  const setRtl = (value: boolean) => {
+    useReaderStore.setState({ rtl: value });
+    if (bookId && bookId !== 'sample') void useBookStore.getState().updateBook(bookId, { rtl: value });
+  };
 
   return (
-    <Panel open={open} title={overlay === 'menu' ? 'Options' : 'Reading settings'} onClose={() => setOverlay(null)} testId="settings-panel">
-      {compactExtras}
+    <Panel open={open} title="Reading settings" onClose={() => setOverlay(null)} testId="settings-panel">
       <div className="divide-y divide-white/10">
-        <Row label="Theme">
-          <ThemeSwitch />
-        </Row>
-        {theme === 'realistic' && (
-          <Row label="Surroundings">
-            <Segmented name="Surroundings" value={environment} onChange={setEnvironment} options={[{ id: 'desk', label: 'Wooden desk' }, { id: 'clean', label: 'Clean' }]} />
-          </Row>
-        )}
         <Row label="Page layout">
           <Segmented<LayoutPreference> name="Page layout" value={settings.layout} onChange={(layout) => settings.update({ layout })} options={[{ id: 'auto', label: 'Auto' }, { id: 'single', label: 'Single' }, { id: 'double', label: 'Spread' }]} />
         </Row>
+        <div className="py-1">
+          <Toggle label="Right-to-left page order (manga)" checked={rtl} onChange={setRtl} />
+        </div>
         {reflowable && (
           <>
             <Row label="Typeface" hint={repaginating ? 'Setting pages…' : undefined}>

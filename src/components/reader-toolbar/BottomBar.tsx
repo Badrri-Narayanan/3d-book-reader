@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { IconBookmark, IconList, IconNext, IconPrev } from '../common/Icons';
+import { IconBookmark, IconGrid, IconList, IconNext, IconPrev } from '../common/Icons';
 import { IconButton } from '../common/IconButton';
 import { selectCurrentPage, spreadPages, useReaderStore } from '../../store/readerStore';
 
@@ -18,6 +18,7 @@ export function BottomBar({ hidden, onToggleBookmark }: Props) {
   const isOpen = useReaderStore((s) => s.isOpen);
   const setOverlay = useReaderStore((s) => s.setOverlay);
   const toc = useReaderStore((s) => s.toc);
+  const rtl = useReaderStore((s) => s.rtl);
   const [scrub, setScrub] = useState<number | null>(null);
 
   useEffect(() => setScrub(null), [current]);
@@ -44,13 +45,17 @@ export function BottomBar({ hidden, onToggleBookmark }: Props) {
         <IconButton label="Previous page" onClick={() => nav?.prev()} disabled={!isOpen || (position === 0 && (layout === 'double' || current === 0))} data-testid="prev-button">
           <IconPrev />
         </IconButton>
-        <IconButton label="Contents and bookmarks" onClick={() => setOverlay('toc')} data-testid="toc-button">
+        <IconButton label="Contents and bookmarks (T)" onClick={() => setOverlay('toc')} data-testid="toc-button">
           <IconList />
+        </IconButton>
+        <IconButton label="Page thumbnails (P)" onClick={() => setOverlay('thumbnails')} data-testid="thumbnails-button" className="hide-compact">
+          <IconGrid />
         </IconButton>
         <label className="flex flex-1 items-center gap-3 px-2">
           <span className="sr-only">Go to page</span>
           <input
             type="range"
+            dir={rtl ? 'rtl' : 'ltr'}
             className="page-slider"
             min={0}
             max={max}

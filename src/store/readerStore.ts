@@ -31,7 +31,7 @@ export interface NavActions {
   close: () => Promise<void>;
 }
 
-export type Overlay = null | 'toc' | 'settings' | 'bookmarks' | 'menu' | 'shortcuts';
+export type Overlay = null | 'toc' | 'settings' | 'bookmarks' | 'menu' | 'shortcuts' | 'search' | 'goto' | 'thumbnails' | 'display' | 'environment' | 'speech';
 export type CameraCommand = 'zoomIn' | 'zoomOut' | 'reset';
 
 interface ReaderState {
@@ -49,6 +49,10 @@ interface ReaderState {
   /** True while the pages are being re-typeset after a typography change. */
   repaginating: boolean;
   reflowable: boolean;
+  /** Right-to-left reading direction (manga). */
+  rtl: boolean;
+  format: string;
+  language: string | undefined;
   toc: TocEntry[];
   bookmarks: Bookmark[];
   overlay: Overlay;
@@ -75,6 +79,9 @@ const INITIAL = {
   isOpen: false,
   repaginating: false,
   reflowable: false,
+  rtl: false,
+  format: '',
+  language: undefined,
   toc: [],
   bookmarks: [],
   overlay: null,

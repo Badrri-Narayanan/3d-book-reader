@@ -75,6 +75,7 @@ test.describe('library and reading', () => {
     const indicator = page.getByTestId('page-indicator');
     const before = await indicator.textContent();
     await page.mouse.move(10, 10);
+    await page.getByTestId('display-button').click();
     await page.getByTestId('theme-stylized').click();
     await page.waitForTimeout(800);
     await expect(indicator).toHaveText(before ?? '');

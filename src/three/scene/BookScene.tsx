@@ -8,12 +8,19 @@ import { computeBookDims, openBookExtent } from '../book/BookDimensions';
 import type { BookSession } from '../book/BookSession';
 import { Lighting } from './Lighting';
 import { SceneEnvironment } from './Environment';
+import { ProceduralEnvironment } from '../environments/ProceduralEnvironment';
+import { useEnvironmentStore } from '../../store/environmentStore';
+import { envOrDefault } from '../environments/registry';
+import { useReadingModeStore } from '../../store/readingModeStore';
+import { READING_MODES } from '../themes/readingModes';
+import { StylizedTheme } from '../themes/StylizedTheme';
 import { CameraController } from './CameraController';
 import { THEMES } from '../themes';
 import { useThemeStore } from '../../store/themeStore';
 import { effectiveQuality, prefersReducedMotion, useSettingsStore } from '../../store/settingsStore';
 import { QUALITY_PRESETS } from '../../utils/quality';
 import { useReaderStore } from '../../store/readerStore';
+import { VIEWPOINTS } from './viewpoints';
 
 interface Props {
   session: BookSession;
@@ -66,7 +73,18 @@ function useZoomResolution(session: BookSession, base: number) {
 
 export function BookScene({ session, chrome }: Props) {
   const themeId = useThemeStore((s) => s.theme);
-  const environment = useThemeStore((s) => s.environment);
+  // Environment (a gallery preview temporarily overrides the applied one).
+  const previewId = useEnvironmentStore((s) => s.previewId);
+  const envId = useEnvironmentStore((s) => s.envId);
+  const storedTime = useEnvironmentStore((s) => s.time);
+  const previewTime = useEnvironmentStore((s) => s.previewTime);
+  const envBrightness = useEnvironmentStore((s) => s.brightness);
+  const envAnimations = useEnvironmentStore((s) => s.animations);
+  const envMinimal = useEnvironmentStore((s) => s.minimal);
+  const env = envOrDefault(previewId ?? envId);
+  const wantedTime = previewId ? previewTime ?? env.defaultTime : storedTime;
+  const envTimeOfDay = env.times.includes(wantedTime) ? wantedTime : env.defaultTime;
+  const sceneDim = READING_MODES[useReadingModeStore((s) => s.mode)].sceneLight;
   const theme = THEMES[themeId];
   const qualityLevel = useSettingsStore(effectiveQuality);
   const quality = QUALITY_PRESETS[qualityLevel];
@@ -77,6 +95,10 @@ export function BookScene({ session, chrome }: Props) {
   const focus = useReaderStore((s) => s.focus);
   const isOpen = useReaderStore((s) => s.isOpen);
   const nav = useReaderStore((s) => s.nav);
+  const rtl = useReaderStore((s) => s.rtl);
+  const viewpoint = VIEWPOINTS[useSettingsStore((s) => s.viewpoint)] ?? VIEWPOINTS.reading;
+  // In a mirrored (right-to-left) book the left-hand page appears on screen-right.
+  const screenFocus = rtl ? (focus === 'left' ? 'right' : 'left') : focus;
   const cameraCommand = useReaderStore((s) => s.cameraCommand);
 
   const dims = useMemo(() => computeBookDims(session.aspect, session.pageCount, theme), [session.aspect, session.pageCount, theme]);
@@ -96,7 +118,14 @@ export function BookScene({ session, chrome }: Props) {
     session.controller.turnDuration = reducedMotion ? 0.2 : theme.motion.turnDuration;
   }, [session, reducedMotion, theme.motion.turnDuration]);
 
-  const cssBackground = theme.scene.cssBackground ?? (environment === 'clean' ? 'radial-gradient(120% 100% at 50% 0%, #3a2c22 0%, #1a1410 55%, #0e0b09 100%)' : theme.scene.background);
+  const cssBackground =
+    env.legacy === 'studio'
+      ? StylizedTheme.scene.cssBackground!
+      : env.legacy === 'clean'
+        ? 'radial-gradient(120% 100% at 50% 0%, #3a2c22 0%, #1a1410 55%, #0e0b09 100%)'
+        : env.legacy === 'desk'
+          ? theme.scene.background
+          : env.palette(envTimeOfDay).skyBottom;
 
   return (
     <div
@@ -121,12 +150,18 @@ export function BookScene({ session, chrome }: Props) {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
         }}
       >
-        <RendererTuning exposure={theme.scene.exposure} />
-        <Lighting theme={theme} quality={quality} />
-        <SceneEnvironment theme={theme} environment={environment} quality={quality} footprint={[extent.width, extent.depth]} />
-        <Book session={session} dims={dims} theme={theme} quality={quality} />
-        <CameraController dims={dims} theme={theme} layout={layout} focus={focus} open={isOpen} chrome={chrome} reducedMotion={reducedMotion} controlsRef={controlsRef} onZoomFactor={onZoomFactor} />
-        <PageInteraction session={session} dims={dims} container={container} controlsRef={controlsRef} nav={nav} wheelZoom={wheelZoom} onResetCamera={onResetCamera} />
+        {env.legacy ? (
+          <>
+            <RendererTuning exposure={theme.scene.exposure} />
+            <Lighting theme={theme} quality={quality} dim={sceneDim * envBrightness} />
+            <SceneEnvironment theme={theme} kind={env.legacy} quality={quality} footprint={[extent.width, extent.depth]} />
+          </>
+        ) : (
+          <ProceduralEnvironment env={env} time={envTimeOfDay} quality={quality} brightness={envBrightness} animations={envAnimations} minimal={envMinimal || quality.level === 'performance'} dim={sceneDim} />
+        )}
+        <Book session={session} dims={dims} theme={theme} quality={quality} rtl={rtl} pose={viewpoint.pose} />
+        <CameraController dims={dims} theme={theme} layout={layout} focus={screenFocus} open={isOpen} chrome={chrome} reducedMotion={reducedMotion} controlsRef={controlsRef} onZoomFactor={onZoomFactor} viewpoint={viewpoint} />
+        <PageInteraction session={session} dims={dims} container={container} controlsRef={controlsRef} nav={nav} wheelZoom={wheelZoom} onResetCamera={onResetCamera} rtl={rtl} />
         <FrameBudget session={session} />
       </Canvas>
     </div>

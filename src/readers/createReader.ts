@@ -12,6 +12,14 @@ export async function createReader(format: BookFormat): Promise<BookReaderAdapte
       const { EpubReader } = await import('./epub/EpubReader');
       return new EpubReader();
     }
+    case 'cbz': {
+      const { CbzReader } = await import('./comic/CbzReader');
+      return new CbzReader();
+    }
+    case 'cbr': {
+      const { CbrReader } = await import('./comic/CbrReader');
+      return new CbrReader();
+    }
     case 'sample': {
       const { SampleReader } = await import('./sample/SampleReader');
       return new SampleReader();

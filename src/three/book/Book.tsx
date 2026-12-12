@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -11,6 +11,11 @@ import { bindingColor, updateCoverMaterial } from '../materials/CoverMaterial';
 import { canvasTexture, drawCoverArt, drawSpineArt, endpaperTexture, pageEdgeTexture } from '../materials/proceduralTextures';
 import type { ThemeVisuals } from '../themes/types';
 import type { QualitySettings } from '../../utils/quality';
+import { highlights } from './highlights';
+import { READING_MODES } from '../themes/readingModes';
+import { useReadingModeStore } from '../../store/readingModeStore';
+import { Hands } from './Hands';
+import { HAND_LIFT, HAND_TILT } from '../scene/CameraController';
 
 /** Leaves that can be animating at the same time (fast flipping / riffles). */
 const POOL = 6;
@@ -20,6 +25,10 @@ interface Props {
   dims: BookDims;
   theme: ThemeVisuals;
   quality: QualitySettings;
+  /** Right-to-left (manga): the book is mirrored so the spine sits on the right. */
+  rtl?: boolean;
+  /** 'hand' raises and tilts the book towards the reader and shows hands holding it. */
+  pose?: 'flat' | 'hand';
 }
 
 const loadImage = (src: string) =>
@@ -35,8 +44,10 @@ const loadImage = (src: string) =>
  * cover hinge, spine) is applied imperatively in the frame loop from the controller's
  * state, so page turns never trigger React re-renders.
  */
-export function Book({ session, dims, theme, quality }: Props) {
+export function Book({ session, dims, theme, quality, rtl = false, pose: bookPose = 'flat' }: Props) {
   const invalidate = useThree((s) => s.invalidate);
+  const modeId = useReadingModeStore((s) => s.mode);
+  const mode = READING_MODES[modeId];
   const { controller, textures, motion, pageCount } = session;
 
   const leafDims = useMemo<LeafDims>(
@@ -101,9 +112,15 @@ export function Book({ session, dims, theme, quality }: Props) {
 
   // Theme → material parameters. No geometry, texture or controller state is touched.
   useEffect(() => {
-    const paperColor = new THREE.Color(theme.paper.color);
+    // Reading modes recolour the page in the shader; the material tint then stays neutral.
+    const paperColor = new THREE.Color(mode.remap > 0 ? '#ffffff' : theme.paper.color);
     [mats.right, mats.left, ...mats.pool].forEach((m) => {
       m.color.copy(paperColor);
+      m.paper.uRemap.value = mode.remap;
+      m.paper.uInk.value.set(mode.ink);
+      m.paper.uPaperTone.value.set(mode.paper);
+      m.paper.uGlow.value = mode.glow;
+      m.paper.uMirror.value = rtl ? 1 : 0;
       m.roughness = theme.paper.roughness;
       m.paper.uGrain.value = theme.paper.grain;
       m.paper.uGutter.value = Math.min(0.2, (dims.gutter / dims.W) * 0.9);
@@ -118,7 +135,7 @@ export function Book({ session, dims, theme, quality }: Props) {
     mats.endpaper.map = endpaperTexture(tint);
     mats.endpaper.needsUpdate = true;
     invalidate();
-  }, [theme, mats, dims, session.meta.coverColor, invalidate]);
+  }, [theme, mats, dims, session.meta.coverColor, invalidate, mode, rtl]);
 
   // Edge texture density follows the number of leaves.
   useEffect(() => {
@@ -150,6 +167,11 @@ export function Book({ session, dims, theme, quality }: Props) {
         }),
       );
       const foil = theme.cover.artStyle === 'foil';
+      // The mirrored (right-to-left) book flips its artwork back so lettering reads correctly.
+      if (rtl) {
+        artTex.repeat.x = -1;
+        artTex.offset.x = 1;
+      }
       mats.art.map = artTex;
       mats.art.metalness = img ? 0 : foil ? 0.85 : 0;
       mats.art.roughness = img ? 0.45 : foil ? 0.3 : 0.4;
@@ -166,7 +188,10 @@ export function Book({ session, dims, theme, quality }: Props) {
       artTex?.dispose();
       spineTex?.dispose();
     };
-  }, [theme, session.meta, mats, dims, invalidate]);
+  }, [theme, session.meta, mats, dims, invalidate, rtl]);
+
+  useEffect(() => highlights.subscribe(invalidate), [invalidate]);
+  useEffect(() => invalidate(), [bookPose, invalidate]);
 
   // ---- Texture requests follow the controller (not the frame loop) ----
   useEffect(() => {
@@ -201,6 +226,10 @@ export function Book({ session, dims, theme, quality }: Props) {
   const leftStack = useRef<THREE.Mesh>(null);
   const poolRefs = useRef<(THREE.Mesh | null)[]>([]);
   const frame = useRef({ left: controller.leftAmount(), hL: -1, hR: -1, open: -1 });
+  const poseRef = useRef<THREE.Group>(null);
+  const poseState = useRef({ t: bookPose === 'hand' ? 1 : 0 });
+  const stackHeights = useRef({ left: 0, right: 0 });
+  const [handsVisible, setHandsVisible] = useState(false);
   // New geometry (theme/quality/page-count change) must be re-posed on the next frame.
   useEffect(() => {
     frame.current.hL = -1;
@@ -236,11 +265,17 @@ export function Book({ session, dims, theme, quality }: Props) {
     const pose = { dir: 1 as const, curl: 0, corner: 0, hingeY: dims.coverT + 0.0008, liftRight: hR, liftLeft: hL };
     if (rightPage.current) {
       rightPage.current.visible = right !== null;
-      if (right !== null) mats.right.setPages(tex(2 * right), null);
+      if (right !== null) {
+        mats.right.setPages(tex(2 * right), null);
+        mats.right.setHighlights('front', highlights.forPage(2 * right));
+      }
     }
     if (leftPage.current) {
       leftPage.current.visible = left !== null;
-      if (left !== null) mats.left.setPages(null, tex(2 * left + 1));
+      if (left !== null) {
+        mats.left.setPages(null, tex(2 * left + 1));
+        mats.left.setHighlights('back', highlights.forPage(2 * left + 1));
+      }
     }
     if (heightsChanged) {
       deformLeaf(geo.right.attributes.position.array as Float32Array, leafDims, { ...pose, p: 0 });
@@ -273,6 +308,8 @@ export function Book({ session, dims, theme, quality }: Props) {
       g.computeVertexNormals();
       g.computeBoundingSphere();
       mats.pool[i].setPages(tex(2 * a.leaf), tex(2 * a.leaf + 1));
+      mats.pool[i].setHighlights('front', highlights.forPage(2 * a.leaf));
+      mats.pool[i].setHighlights('back', highlights.forPage(2 * a.leaf + 1));
       // A lifted page turns away from the lamp but stays bright from bounce and
       // transmitted light; zero at rest so the leaf matches the static page exactly.
       mats.pool[i].paper.uTranslucent.value = theme.paper.translucency * Math.sin(Math.PI * a.p);
@@ -293,6 +330,23 @@ export function Book({ session, dims, theme, quality }: Props) {
       f.open = o;
     }
     if (root.current) root.current.position.y = motion.lift;
+    stackHeights.current.left = hL;
+    stackHeights.current.right = hR;
+    // Ease between lying on the desk and being held up (in-hand viewpoint).
+    const ps = poseState.current;
+    const goal = bookPose === 'hand' ? 1 : 0;
+    if (Math.abs(goal - ps.t) > 0.001) {
+      ps.t += (goal - ps.t) * Math.min(1, dt * 4);
+      if (Math.abs(goal - ps.t) <= 0.001) ps.t = goal;
+      invalidate();
+    }
+    if (poseRef.current) {
+      const e = ps.t * ps.t * (3 - 2 * ps.t);
+      poseRef.current.rotation.x = HAND_TILT * e;
+      poseRef.current.position.y = HAND_LIFT * e;
+    }
+    const showHands = bookPose === 'hand' && ps.t > 0.6 && motion.openness > 0.98;
+    if (showHands !== handsVisible) setHandsVisible(showHands);
     f.hL = hL;
     f.hR = hR;
   });
@@ -301,7 +355,10 @@ export function Book({ session, dims, theme, quality }: Props) {
   const shadows = quality.shadows;
 
   return (
+    <group ref={poseRef}>
+    <group scale-x={rtl ? -1 : 1}>
     <group ref={root}>
+      <Hands dims={dims} visible={handsVisible} heights={stackHeights.current} shadows={shadows} />
       {/* Back board, lying on the desk under the right-hand pages. */}
       <mesh geometry={geo.cover} material={mats.cover} position={[coverW / 2, dims.coverT / 2, 0]} castShadow={shadows} receiveShadow={shadows} />
       <mesh geometry={geo.endpaper} material={mats.endpaper} position={[(dims.W + dims.overhang * 0.4) / 2, dims.coverT + 0.0004, 0]} rotation-x={-Math.PI / 2} receiveShadow={shadows} />
@@ -339,6 +396,8 @@ export function Book({ session, dims, theme, quality }: Props) {
           <mesh ref={leftPage} geometry={geo.left} material={mats.left} receiveShadow={shadows} />
         </group>
       </group>
+    </group>
+    </group>
     </group>
   );
 }

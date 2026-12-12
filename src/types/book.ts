@@ -1,4 +1,6 @@
-export type BookFormat = 'pdf' | 'epub' | 'sample';
+export type BookFormat = 'pdf' | 'epub' | 'cbz' | 'cbr' | 'sample';
+
+export const isComicFormat = (f: BookFormat): boolean => f === 'cbz' || f === 'cbr';
 
 /** Persisted record describing one book in the personal library. */
 export interface BookRecord {
@@ -21,6 +23,10 @@ export interface BookRecord {
   lastOpenedAt?: number;
   /** 0..1 — cached for the bookshelf so it doesn't need to load progress records. */
   progress?: number;
+  /** Right-to-left reading (manga). Detected from ComicInfo.xml or set by the user. */
+  rtl?: boolean;
+  /** BCP-47 language from the document metadata, used to pick a speech voice. */
+  language?: string;
 }
 
 /**
@@ -61,6 +67,8 @@ export interface TocEntry {
 export interface DocumentMetadata {
   title?: string;
   author?: string;
+  language?: string;
+  rtl?: boolean;
   pageCount: number;
   chapterCount?: number;
   pageAspect: number;

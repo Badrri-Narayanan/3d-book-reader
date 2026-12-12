@@ -18,7 +18,7 @@ export async function makeCoverThumbnail(blob: Blob, maxHeight = 420): Promise<{
 }
 
 export const BookMetadataService = {
-  async update(id: string, patch: Partial<Pick<BookRecord, 'title' | 'author' | 'lastOpenedAt' | 'progress'>>): Promise<BookRecord | undefined> {
+  async update(id: string, patch: Partial<Pick<BookRecord, 'title' | 'author' | 'lastOpenedAt' | 'progress' | 'rtl'>>): Promise<BookRecord | undefined> {
     const book = await IndexedDbService.getBook(id);
     if (!book) return undefined;
     const next = { ...book, ...patch };

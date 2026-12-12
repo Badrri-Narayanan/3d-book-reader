@@ -11,6 +11,7 @@ export class SampleReader extends FlowBookReader {
     return {
       title: SAMPLE_TITLE,
       author: SAMPLE_AUTHOR,
+      language: 'en',
       chapters: SAMPLE_CHAPTERS.map((c) => ({
         href: c.href,
         title: c.href === 'title.xhtml' ? undefined : c.title,

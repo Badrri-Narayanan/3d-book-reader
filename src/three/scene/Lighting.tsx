@@ -8,7 +8,7 @@ import type { QualitySettings } from '../../utils/quality';
  * Static lighting: one shadow-casting key light, a hemisphere fill and (stylized) a cool
  * rim light. Nothing animates, so with demand rendering lighting costs nothing when idle.
  */
-export function Lighting({ theme, quality }: { theme: ThemeVisuals; quality: QualitySettings }) {
+export function Lighting({ theme, quality, dim = 1 }: { theme: ThemeVisuals; quality: QualitySettings; dim?: number }) {
   const key = useRef<THREE.DirectionalLight>(null);
   const invalidate = useThree((s) => s.invalidate);
   const s = theme.scene;
@@ -44,10 +44,10 @@ export function Lighting({ theme, quality }: { theme: ThemeVisuals; quality: Qua
 
   return (
     <>
-      <hemisphereLight args={[s.fill.sky, s.fill.ground, s.fill.intensity]} />
-      <ambientLight intensity={s.ambient} />
-      <directionalLight ref={key} color={s.key.color} intensity={s.key.intensity} position={s.key.position} castShadow={quality.shadows} />
-      {s.rim && <directionalLight color={s.rim.color} intensity={s.rim.intensity} position={s.rim.position} />}
+      <hemisphereLight args={[s.fill.sky, s.fill.ground, s.fill.intensity * dim]} />
+      <ambientLight intensity={s.ambient * dim} />
+      <directionalLight ref={key} color={s.key.color} intensity={s.key.intensity * dim} position={s.key.position} castShadow={quality.shadows} />
+      {s.rim && <directionalLight color={s.rim.color} intensity={s.rim.intensity * dim} position={s.rim.position} />}
     </>
   );
 }

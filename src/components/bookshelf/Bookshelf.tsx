@@ -153,7 +153,7 @@ export function Bookshelf() {
           <section className="mt-10 flex flex-col items-center text-center fade-up">
             <p className="font-display text-3xl sm:text-4xl">Your shelf is waiting.</p>
             <p className="mt-3 max-w-md text-parchment-200/70">
-              Import PDF or EPUB books — or drop them anywhere on this page. They stay on this device. Meanwhile, open the sample below to feel the pages turn.
+              Import PDF, EPUB or comic (CBZ/CBR) books — or drop them anywhere on this page. They stay on this device. Meanwhile, open the sample below to feel the pages turn.
             </p>
             <div className="mt-6">
               <ImportButton onFiles={onFiles} variant="ghost" />

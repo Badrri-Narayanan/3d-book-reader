@@ -88,7 +88,7 @@ export class EpubReader extends FlowBookReader {
     } else {
       sections.forEach((s) => chapters.push({ href: s.href, root: document.createElement('div') }));
     }
-    return { title: cleanMetaString(meta?.title), author: cleanMetaString(meta?.creator), chapters, toc };
+    return { title: cleanMetaString(meta?.title), author: cleanMetaString(meta?.creator), language: cleanMetaString((meta as { language?: string } | undefined)?.language), chapters, toc };
   }
 
   protected async loadImageBlob(chapter: number, src: string): Promise<Blob | null> {

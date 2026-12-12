@@ -114,6 +114,9 @@ export function useReaderSession(bookId: string) {
       store.setState({
         status: 'ready',
         reflowable: adapter.reflowable,
+        rtl: Boolean(record.rtl),
+        format: record.format,
+        language: record.language ?? adapter.getLanguage?.(),
         pageCount,
         position,
         focus,
@@ -292,5 +295,13 @@ export function useReaderSession(bookId: string) {
     return it ? it.adapter.renderPage(index, { width, height }) : Promise.reject(new Error('Book not open'));
   }, []);
 
-  return { session, toggleBookmark, removeBookmark, renderPage };
+  /** Page text with positions (search, read-aloud); null for image-only books. */
+  const getPageText = useCallback(async (index: number) => {
+    const it = internals.current;
+    if (!it?.adapter.getPageText) return null;
+    return it.adapter.getPageText(index);
+  }, []);
+  const hasText = useCallback(() => Boolean(internals.current?.adapter.getPageText), []);
+
+  return { session, toggleBookmark, removeBookmark, renderPage, getPageText, hasText };
 }

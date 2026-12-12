@@ -13,6 +13,8 @@ interface Props {
   controlsRef: React.MutableRefObject<OrbitControlsImpl | null>;
   nav: NavActions | null;
   wheelZoom: boolean;
+  /** Mirrored book: convert screen space to book space by flipping x. */
+  rtl?: boolean;
   onResetCamera: () => void;
 }
 
@@ -40,7 +42,7 @@ const DRAG_THRESHOLD_PX = 7;
  * camera controls. Taps turn a page; drags bend it under the finger; release completes
  * or settles back depending on position and flick velocity.
  */
-export function PageInteraction({ session, dims, container, controlsRef, nav, wheelZoom, onResetCamera }: Props) {
+export function PageInteraction({ session, dims, container, controlsRef, nav, wheelZoom, onResetCamera, rtl = false }: Props) {
   const camera = useThree((s) => s.camera);
 
   useEffect(() => {
@@ -60,7 +62,9 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
       const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
       raycaster.setFromCamera(ndc, camera);
       plane.constant = -(dims.coverT + dims.block * 0.5);
-      return raycaster.ray.intersectPlane(plane, hit) ? hit.clone() : null;
+      if (!raycaster.ray.intersectPlane(plane, hit)) return null;
+      // Everything below works in book space; a right-to-left book is mirrored in x.
+      return rtl ? new THREE.Vector3(-hit.x, hit.y, hit.z) : hit.clone();
     };
 
     const onBook = (p: THREE.Vector3, open: boolean) => {
@@ -175,7 +179,7 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
         if (now < wheelCooldown) return;
         wheelAccum += e.deltaX;
         if (Math.abs(wheelAccum) > 60) {
-          if (wheelAccum > 0) nav?.next();
+          if (wheelAccum > 0 !== rtl) nav?.next();
           else nav?.prev();
           wheelAccum = 0;
           wheelCooldown = now + 550;
@@ -199,7 +203,7 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
       if (gesture?.dragging) controller.cancelDrag();
       setControls(true);
     };
-  }, [session, dims, container, controlsRef, nav, wheelZoom, onResetCamera, camera]);
+  }, [session, dims, container, controlsRef, nav, wheelZoom, onResetCamera, camera, rtl]);
 
   return null;
 }

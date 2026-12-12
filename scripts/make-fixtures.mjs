@@ -165,4 +165,57 @@ await epub('sample.epub', {
   ],
 });
 await epub('no-metadata.epub', { title: '', author: '', withCover: false, chapters: [{ title: 'One', body: `<p>Minimal book without title or author.</p>${para(2)}` }] });
+// ---------------------------------------------------------------- Comics
+// Page images: big readable page numbers drawn as blocky digits, so tests can tell pages apart.
+const DIGITS = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001001001001', '111101111101111', '111101111001111'];
+function comicPage(n, w = 400, h = 600, hue = 0) {
+  const label = String(n);
+  const cell = 24;
+  const ox = (w - label.length * 4 * cell) / 2;
+  const oy = h / 2 - 2.5 * cell;
+  return png(w, h, (x, y) => {
+    // panel borders
+    if (x < 12 || y < 12 || x > w - 13 || y > h - 13 || Math.abs(y - h * 0.3) < 4) return [20, 20, 20];
+    for (let i = 0; i < label.length; i++) {
+      const gx = Math.floor((x - ox - i * 4 * cell) / cell);
+      const gy = Math.floor((y - oy) / cell);
+      if (gx >= 0 && gx < 3 && gy >= 0 && gy < 5 && DIGITS[+label[i]][gy * 3 + gx] === '1') return [30, 30, 30];
+    }
+    return [235 - hue, 225, 205 + hue];
+  });
+}
+const comicInfo = (title, writer, manga) => `<?xml version="1.0"?><ComicInfo><Series>${title}</Series><Number>1</Number><Writer>${writer}</Writer><LanguageISO>${manga ? 'ja' : 'en'}</LanguageISO><Manga>${manga ? 'YesAndRightToLeft' : 'No'}</Manga></ComicInfo>`;
+
+{
+  const zip = new JSZip();
+  // Deliberately unpadded names: natural sort must put 2 before 10.
+  for (let i = 1; i <= 12; i++) zip.file(`pages/page${i}.png`, comicPage(i, 400, 600, 20));
+  zip.file('ComicInfo.xml', comicInfo('Fixture Manga', 'Mika Test', true));
+  zip.file('__MACOSX/pages/._page1.png', 'junk');
+  writeFileSync(new URL('manga.cbz', out), await zip.generateAsync({ type: 'nodebuffer' }));
+}
+
+// Minimal RAR 4.x writer (stored entries, no compression) — enough for valid CBR fixtures.
+function rar(files) {
+  const crc16 = (buf) => crc32(buf) & 0xffff;
+  const block = (body) => { const crc = Buffer.alloc(2); crc.writeUInt16LE(crc16(body)); return Buffer.concat([crc, body]); };
+  const parts = [Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00])];
+  const mainHead = Buffer.alloc(11); mainHead[0] = 0x73; mainHead.writeUInt16LE(0, 1); mainHead.writeUInt16LE(13, 3);
+  parts.push(block(mainHead));
+  for (const { name, data } of files) {
+    const nameBuf = Buffer.from(name, 'latin1');
+    const h = Buffer.alloc(30 + nameBuf.length);
+    h[0] = 0x74; h.writeUInt16LE(0x8000, 1); h.writeUInt16LE(32 + nameBuf.length, 3);
+    h.writeUInt32LE(data.length, 5); h.writeUInt32LE(data.length, 9); h[13] = 3;
+    h.writeUInt32LE(crc32(data), 14); h.writeUInt32LE(0x5c210000, 18); h[22] = 20; h[23] = 0x30;
+    h.writeUInt16LE(nameBuf.length, 24); h.writeUInt32LE(0x81a4 << 16 >>> 0, 26); nameBuf.copy(h, 30);
+    parts.push(block(h), data);
+  }
+  const end = Buffer.alloc(5); end[0] = 0x7b; end.writeUInt16LE(0x4000, 1); end.writeUInt16LE(7, 3);
+  parts.push(block(end));
+  return Buffer.concat(parts);
+}
+writeFileSync(new URL('comic.cbr', out), rar([...Array.from({ length: 8 }, (_, i) => ({ name: `${String(i + 1).padStart(3, '0')}.png`, data: comicPage(i + 1, 420, 640, 0) })), { name: 'ComicInfo.xml', data: Buffer.from(comicInfo('Fixture Comic', 'Ray Test', false)) }]));
+writeFileSync(new URL('not-a-comic.cbr', out), 'definitely not a rar archive');
+
 console.log('Fixtures written to tests/fixtures');

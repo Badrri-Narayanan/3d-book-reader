@@ -1,9 +1,9 @@
-import type { BookReaderAdapter, OpenOptions, RenderTarget } from '../interfaces/BookReaderAdapter';
+import type { BookReaderAdapter, OpenOptions, PageText, RenderTarget, TextSpan } from '../interfaces/BookReaderAdapter';
 import { DocumentError } from '../interfaces/BookReaderAdapter';
 import type { BookFormat, DocumentMetadata, ReadingLocation, TocEntry } from '../../types/book';
 import { DEFAULT_TYPOGRAPHY, type Typography } from '../../types/settings';
 import { extractFlow } from '../epub/FlowExtractor';
-import { FONT_STACKS, Typesetter, pageIndexForPos, type PageLayout, type TypesetChapter } from '../epub/EpubTypesetter';
+import { FONT_STACKS, REF_WIDTH, Typesetter, pageIndexForPos, type PageLayout, type TypesetChapter } from '../epub/EpubTypesetter';
 import { renderTypesetPage } from '../epub/EpubPageRenderer';
 import { NOVEL_ASPECT } from './DocumentMetadata';
 import { throwIfAborted, yieldToMain } from '../../utils/async';
@@ -23,6 +23,7 @@ export interface SourceToc {
 export interface FlowSource {
   title?: string;
   author?: string;
+  language?: string;
   chapters: SourceChapter[];
   toc: SourceToc[];
 }
@@ -36,6 +37,7 @@ export abstract class FlowBookReader implements BookReaderAdapter {
   readonly reflowable = true;
   protected chapters: TypesetChapter[] = [];
   protected rawToc: SourceToc[] = [];
+  protected language: string | undefined;
   protected pages: PageLayout[] = [];
   protected aspect = NOVEL_ASPECT;
   protected typography: Typography = DEFAULT_TYPOGRAPHY;
@@ -52,8 +54,9 @@ export abstract class FlowBookReader implements BookReaderAdapter {
     throwIfAborted(options.signal);
     if (!source.chapters.length) throw new DocumentError('This book has no readable chapters.', 'empty');
     this.rawToc = source.toc;
+    this.language = source.language;
     if (options.metadataOnly) {
-      return { title: source.title, author: source.author, pageCount: 0, chapterCount: source.chapters.length, pageAspect: this.aspect };
+      return { title: source.title, author: source.author, language: source.language, pageCount: 0, chapterCount: source.chapters.length, pageAspect: this.aspect };
     }
     this.chapters = [];
     for (let i = 0; i < source.chapters.length; i++) {
@@ -64,7 +67,7 @@ export abstract class FlowBookReader implements BookReaderAdapter {
     }
     this.fillChapterTitles();
     await this.paginate(options.typography ?? this.typography, options);
-    return { title: source.title, author: source.author, pageCount: this.pages.length, chapterCount: this.chapters.length, pageAspect: this.aspect };
+    return { title: source.title, author: source.author, language: source.language, pageCount: this.pages.length, chapterCount: this.chapters.length, pageAspect: this.aspect };
   }
 
   /** Chapters without a TOC title borrow their first heading for the running head. */
@@ -161,6 +164,35 @@ export abstract class FlowBookReader implements BookReaderAdapter {
     const layout = this.pages[index];
     if (!layout) return Promise.reject(new DocumentError(`Page ${index + 1} does not exist`, 'render'));
     return renderTypesetPage(layout, index + 1, this.aspect, this.typography, target, (c, s) => this.loadBitmap(c, s));
+  }
+
+  /** Page text straight from the typeset draw operations — exact boxes, no OCR or DOM needed. */
+  async getPageText(index: number): Promise<PageText> {
+    const layout = this.pages[index];
+    if (!layout) return { text: '', spans: [] };
+    const pageH = REF_WIDTH / this.aspect;
+    let text = '';
+    const spans: TextSpan[] = [];
+    let prevEnd = -1;
+    let prevY = -1;
+    for (const op of layout.ops) {
+      if (op.kind !== 'text') continue;
+      const size = parseFloat(/([\d.]+)px/.exec(op.font)?.[1] ?? '16');
+      const width = this.measure(op.text, op.font);
+      // Separate runs with a space unless they continue the same line without a gap.
+      const contiguous = Math.abs(op.y - prevY) < 0.5 && op.x - prevEnd < size * 0.15;
+      if (text && !contiguous && !text.endsWith(' ') && !op.text.startsWith(' ')) text += ' ';
+      const start = text.length;
+      text += op.text;
+      spans.push({ start, end: text.length, rect: [op.x / REF_WIDTH, (op.y - size * 0.86) / pageH, width / REF_WIDTH, (size * 1.18) / pageH] });
+      prevEnd = op.x + width;
+      prevY = op.y;
+    }
+    return { text, spans };
+  }
+
+  getLanguage(): string | undefined {
+    return this.language;
   }
 
   getToc(): TocEntry[] {

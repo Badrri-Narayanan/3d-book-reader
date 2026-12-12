@@ -1,24 +1,23 @@
 import { create } from 'zustand';
-import type { EnvironmentId, ThemeId } from '../types/settings';
+import type { ThemeId } from '../types/settings';
 import { LocalStorageService } from '../services/storage/LocalStorageService';
+import { useEnvironmentStore } from './environmentStore';
 
 interface ThemeState {
   theme: ThemeId;
-  environment: EnvironmentId;
   setTheme: (theme: ThemeId) => void;
-  setEnvironment: (environment: EnvironmentId) => void;
 }
 
-const saved = LocalStorageService.get<{ theme: ThemeId; environment: EnvironmentId }>('theme', { theme: 'realistic', environment: 'desk' });
+const saved = LocalStorageService.get<{ theme: ThemeId }>('theme', { theme: 'realistic' });
 
-export const useThemeStore = create<ThemeState>((set, get) => ({
-  ...saved,
+export const useThemeStore = create<ThemeState>((set) => ({
+  theme: saved.theme,
   setTheme: (theme) => {
     set({ theme });
-    LocalStorageService.set('theme', { theme, environment: get().environment });
-  },
-  setEnvironment: (environment) => {
-    set({ environment });
-    LocalStorageService.set('theme', { theme: get().theme, environment });
+    LocalStorageService.set('theme', { theme });
+    // Each book style has a matching "home" surrounding; swap only between those two.
+    const env = useEnvironmentStore.getState();
+    if (theme === 'stylized' && env.envId === 'desk') env.apply('studio');
+    if (theme === 'realistic' && env.envId === 'studio') env.apply('desk');
   },
 }));

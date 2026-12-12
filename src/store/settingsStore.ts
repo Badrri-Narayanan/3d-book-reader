@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { LayoutPreference, QualityLevel, QualityPreference, Typography } from '../types/settings';
 import { DEFAULT_TYPOGRAPHY } from '../types/settings';
 import { LocalStorageService } from '../services/storage/LocalStorageService';
+import type { ViewpointId } from '../three/scene/viewpoints';
 
 export type MotionPreference = 'system' | 'reduce' | 'full';
 
@@ -12,6 +13,7 @@ export interface Settings {
   wheelZoom: boolean;
   motion: MotionPreference;
   autoHideControls: boolean;
+  viewpoint: ViewpointId;
 }
 
 interface SettingsState extends Settings {
@@ -33,6 +35,7 @@ const DEFAULTS: Settings = {
   wheelZoom: false,
   motion: 'system',
   autoHideControls: true,
+  viewpoint: 'reading',
 };
 
 const saved = LocalStorageService.get<Settings>('settings', DEFAULTS);
@@ -40,8 +43,8 @@ saved.typography = { ...DEFAULT_TYPOGRAPHY, ...saved.typography };
 
 export const useSettingsStore = create<SettingsState>((set, get) => {
   const persist = () => {
-    const { quality, layout, typography, wheelZoom, motion, autoHideControls } = get();
-    LocalStorageService.set<Settings>('settings', { quality, layout, typography, wheelZoom, motion, autoHideControls });
+    const { quality, layout, typography, wheelZoom, motion, autoHideControls, viewpoint } = get();
+    LocalStorageService.set<Settings>('settings', { quality, layout, typography, wheelZoom, motion, autoHideControls, viewpoint });
   };
   return {
     ...saved,

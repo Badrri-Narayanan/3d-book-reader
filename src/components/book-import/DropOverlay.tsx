@@ -7,7 +7,7 @@ export function DropOverlay({ visible }: { visible: boolean }) {
       <div className="fade-up flex flex-col items-center gap-3 rounded-[2rem] border-2 border-dashed border-brass-400/70 px-14 py-12 text-center">
         <IconUpload width={36} height={36} className="text-brass-300" />
         <p className="font-display text-2xl">Drop to add to your library</p>
-        <p className="text-sm text-parchment-200/70">PDF and EPUB files · stored only on this device</p>
+        <p className="text-sm text-parchment-200/70">PDF, EPUB, CBZ and CBR · stored only on this device</p>
       </div>
     </div>
   );

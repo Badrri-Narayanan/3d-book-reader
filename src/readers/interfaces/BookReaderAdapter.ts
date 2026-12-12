@@ -17,6 +17,19 @@ export interface RenderTarget {
   signal?: AbortSignal;
 }
 
+/** A run of text on a page with its box in normalised page coordinates (0..1, top-left origin). */
+export interface TextSpan {
+  /** Character range in PageText.text. */
+  start: number;
+  end: number;
+  rect: [x: number, y: number, w: number, h: number];
+}
+
+export interface PageText {
+  text: string;
+  spans: TextSpan[];
+}
+
 /**
  * The single contract between document formats and the 3D book engine.
  * The engine only ever asks "how many pages, what shape, give me page N as pixels".
@@ -38,6 +51,12 @@ export interface BookReaderAdapter {
   setTypography?(typography: Typography, options?: OpenOptions): Promise<number>;
   /** Cover image for the library, when the document provides one. */
   getCoverImage?(): Promise<Blob | null>;
+  /**
+   * Text of a page with positions, for search, highlighting and read-aloud.
+   * Absent for image-only formats (comics); scanned PDFs return empty text.
+   */
+  getPageText?(index: number): Promise<PageText>;
+  getLanguage?(): string | undefined;
   destroy(): void;
 }
 

@@ -4,7 +4,6 @@ import { ContactShadows, Environment as DreiEnvironment, Lightformer } from '@re
 import * as THREE from 'three';
 import type { ThemeVisuals } from '../themes/types';
 import type { QualitySettings } from '../../utils/quality';
-import type { EnvironmentId } from '../../types/settings';
 import { woodTexture } from '../materials/proceduralTextures';
 
 const blobShadowTexture = (() => {
@@ -29,10 +28,11 @@ const blobShadowTexture = (() => {
  * Backdrop and image-based lighting. Reflections come from procedural light-formers
  * rendered once into an environment map — no HDR downloads, works offline.
  */
-export function SceneEnvironment({ theme, environment, quality, footprint }: { theme: ThemeVisuals; environment: EnvironmentId; quality: QualitySettings; footprint: [number, number] }) {
+/** The three original surroundings: walnut desk, pastel studio and a clean backdrop. */
+export function SceneEnvironment({ theme, kind, quality, footprint }: { theme: ThemeVisuals; kind: 'desk' | 'studio' | 'clean'; quality: QualitySettings; footprint: [number, number] }) {
   const scene = useThree((s) => s.scene);
   const invalidate = useThree((s) => s.invalidate);
-  const desk = theme.id === 'realistic' && environment === 'desk';
+  const desk = kind === 'desk';
   const realistic = theme.id === 'realistic';
 
   useEffect(() => {
@@ -78,17 +78,17 @@ export function SceneEnvironment({ theme, environment, quality, footprint }: { t
       )}
 
       {/* Clean realistic background: a shadow catcher keeps the book grounded. */}
-      {realistic && !desk && quality.shadows && (
+      {kind === 'clean' && quality.shadows && (
         <mesh rotation-x={-Math.PI / 2} position-y={-0.002} receiveShadow>
           <planeGeometry args={[10, 10]} />
           <shadowMaterial opacity={0.38} />
         </mesh>
       )}
 
-      {!realistic && quality.contactShadows && (
+      {kind === 'studio' && quality.contactShadows && (
         <ContactShadows position={[0, -0.005, 0]} scale={[footprint[0] * 1.6, footprint[1] * 1.6]} far={1.2} blur={2.6} opacity={0.42} resolution={512} color="#3b2a66" frames={Infinity} />
       )}
-      {((!realistic && !quality.contactShadows) || (realistic && !desk && !quality.shadows)) && (
+      {((kind === 'studio' && !quality.contactShadows) || (kind === 'clean' && !quality.shadows)) && (
         <mesh rotation-x={-Math.PI / 2} position-y={-0.004}>
           <planeGeometry args={[footprint[0] * 1.5, footprint[1] * 1.5]} />
           <meshBasicMaterial map={blobShadowTexture()} transparent depthWrite={false} />

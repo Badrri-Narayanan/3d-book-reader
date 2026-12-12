@@ -2,7 +2,7 @@ export type ThemeId = 'realistic' | 'stylized';
 export type QualityLevel = 'high' | 'balanced' | 'performance';
 export type QualityPreference = QualityLevel | 'auto';
 export type LayoutPreference = 'auto' | 'single' | 'double';
-export type EnvironmentId = 'desk' | 'clean';
+export type EnvironmentId = string;
 
 export interface Typography {
   fontFamily: 'serif' | 'sans' | 'dyslexic';

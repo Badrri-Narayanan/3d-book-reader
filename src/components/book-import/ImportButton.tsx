@@ -20,7 +20,7 @@ export function ImportButton({ onFiles, variant = 'primary' }: { onFiles: (files
       <input
         ref={input}
         type="file"
-        accept=".pdf,.epub,application/pdf,application/epub+zip"
+        accept=".pdf,.epub,.cbz,.cbr,application/pdf,application/epub+zip,application/vnd.comicbook+zip,application/vnd.comicbook-rar"
         multiple
         hidden
         data-testid="file-input"

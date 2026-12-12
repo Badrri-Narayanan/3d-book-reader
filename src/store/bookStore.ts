@@ -27,7 +27,7 @@ interface BookState {
   cancelJob: (id: string) => void;
   dismissJob: (id: string) => void;
   removeBook: (id: string) => Promise<void>;
-  updateBook: (id: string, patch: Partial<Pick<BookRecord, 'title' | 'author' | 'lastOpenedAt' | 'progress'>>) => Promise<void>;
+  updateBook: (id: string, patch: Partial<Pick<BookRecord, 'title' | 'author' | 'lastOpenedAt' | 'progress' | 'rtl'>>) => Promise<void>;
   clearAll: () => Promise<void>;
 }
 

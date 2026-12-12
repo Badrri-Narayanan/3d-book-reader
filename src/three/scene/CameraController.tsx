@@ -8,6 +8,7 @@ import type { BookDims } from '../book/BookDimensions';
 import type { ThemeVisuals } from '../themes/types';
 import type { EffectiveLayout, Side } from '../../store/readerStore';
 import { useReaderStore } from '../../store/readerStore';
+import { VIEWPOINTS, type ViewpointDef } from './viewpoints';
 
 export interface FramingInput {
   dims: BookDims;
@@ -19,6 +20,8 @@ export interface FramingInput {
   polar: number;
   /** Fraction of the viewport height covered by toolbars (keeps the book clear of them). */
   chrome: number;
+  /** Book tilt towards the camera (in-hand pose), which cancels part of the foreshortening. */
+  tilt?: number;
 }
 
 /**
@@ -35,11 +38,17 @@ export function computeFraming(f: FramingInput): { target: THREE.Vector3; distan
   const hHalf = Math.atan(Math.tan(vHalf) * f.aspect);
   // Seen at polar angle θ from vertical, the book's depth foreshortens by cos θ.
   const usable = 1 - f.chrome;
-  const dV = (depth * Math.cos(f.polar)) / 2 / (Math.tan(vHalf) * usable);
+  const seen = Math.max(0, f.polar - (f.tilt ?? 0));
+  const dV = (depth * Math.cos(seen)) / 2 / (Math.tan(vHalf) * usable);
   const dH = width / 2 / Math.tan(hHalf);
   const distance = Math.max(dV, dH) * 1.06 + (depth / 2) * Math.sin(f.polar);
-  return { target: new THREE.Vector3(tx, 0, depth * 0.02), distance };
+  return { target: new THREE.Vector3(tx, f.tilt ? HAND_LIFT : 0, depth * 0.02), distance };
 }
+
+/** How far the book is raised and tilted in the in-hand pose (shared with the Book). */
+export const HAND_TILT = 0.62;
+// Enough that the tilted near edge (H/2 · sin(tilt) ≈ 0.47) stays above the desk.
+export const HAND_LIFT = 0.56;
 
 const spherical = (distance: number, polar: number, azimuth: number) =>
   new THREE.Vector3(distance * Math.sin(polar) * Math.sin(azimuth), distance * Math.cos(polar), distance * Math.sin(polar) * Math.cos(azimuth));
@@ -54,6 +63,7 @@ interface Props {
   reducedMotion: boolean;
   controlsRef: React.MutableRefObject<OrbitControlsImpl | null>;
   onZoomFactor?: (zoom: number) => void;
+  viewpoint?: ViewpointDef;
 }
 
 /**
@@ -61,11 +71,18 @@ interface Props {
  * and focus changes, and tweens smoothly to it. User orbit/zoom is kept as an offset
  * (angles + zoom ratio) so re-framing never throws away where the user was looking from.
  */
-export function CameraController({ dims, theme, layout, focus, open, chrome, reducedMotion, controlsRef, onZoomFactor }: Props) {
+export function CameraController({ dims, theme, layout, focus, open, chrome, reducedMotion, controlsRef, onZoomFactor, viewpoint = VIEWPOINTS.reading }: Props) {
+  const vpRef = useRef(viewpoint);
+  vpRef.current = viewpoint;
+  /** The viewpoint's own angle and zoom (theme default for 'reading'). */
+  const preset = useCallback(
+    () => ({ polar: vpRef.current.polar ?? theme.camera.polar, azimuth: vpRef.current.azimuth ?? theme.camera.azimuth, zoom: vpRef.current.zoom }),
+    [theme.camera.polar, theme.camera.azimuth],
+  );
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
-  const user = useRef({ polar: theme.camera.polar, azimuth: theme.camera.azimuth, zoom: 1 });
+  const user = useRef({ polar: viewpoint.polar ?? theme.camera.polar, azimuth: viewpoint.azimuth ?? theme.camera.azimuth, zoom: viewpoint.zoom });
   const fit = useRef(1);
   const tween = useRef<gsap.core.Timeline | null>(null);
   const initialised = useRef(false);
@@ -77,15 +94,26 @@ export function CameraController({ dims, theme, layout, focus, open, chrome, red
       if (!controls) return;
       const aspect = size.width / Math.max(1, size.height);
       // Narrow portrait screens get a wider field of view so the page can fill them.
-      const fov = theme.camera.fov * (aspect < 0.8 ? 1.12 : 1);
+      const fov = (vpRef.current.fov ?? theme.camera.fov) * (aspect < 0.8 ? 1.12 : 1);
       if (Math.abs(camera.fov - fov) > 0.01) {
         camera.fov = fov;
         camera.updateProjectionMatrix();
       }
-      const { target, distance } = computeFraming({ dims, layout, focus, open, aspect, fov, polar: user.current.polar, chrome });
+      const vp = vpRef.current;
+      const { target, distance } = computeFraming({
+        dims,
+        layout: vp.pageFocus ? 'single' : layout,
+        focus,
+        open,
+        aspect,
+        fov,
+        polar: user.current.polar,
+        chrome,
+        tilt: vp.pose === 'hand' ? HAND_TILT : 0,
+      });
       fit.current = distance;
       controls.minDistance = distance * 0.28;
-      controls.maxDistance = distance * 2.2;
+      controls.maxDistance = distance * 3.2;
       const d = distance * user.current.zoom;
       const pos = target.clone().add(spherical(d, user.current.polar, user.current.azimuth));
       tween.current?.kill();
@@ -121,20 +149,29 @@ export function CameraController({ dims, theme, layout, focus, open, chrome, red
   useEffect(() => {
     if (initialised.current) return;
     initialised.current = true;
-    user.current.zoom = 1.35;
+    const z = user.current.zoom;
+    user.current.zoom = z * 1.35;
     apply(0);
-    user.current.zoom = 1;
+    user.current.zoom = z;
     apply(1.6);
   }, [apply]);
 
   // Theme change: adopt the theme's preferred viewing angle.
   const themeId = theme.id;
   useEffect(() => {
-    user.current.polar = theme.camera.polar;
-    user.current.azimuth = theme.camera.azimuth;
+    if (vpRef.current.id !== 'reading') return;
+    user.current = preset();
     apply(1.0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeId]);
+
+  // Viewpoint change: glide to the preset's angle and distance.
+  useEffect(() => {
+    if (!initialised.current) return;
+    user.current = preset();
+    apply(reducedMotion ? 0 : 1.1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewpoint.id]);
 
   // Layout / focus / open / viewport changes.
   useEffect(() => {
@@ -145,8 +182,8 @@ export function CameraController({ dims, theme, layout, focus, open, chrome, red
   useEffect(() => {
     if (!camCmd.command) return;
     if (camCmd.command === 'zoomIn') user.current.zoom = Math.max(0.3, user.current.zoom * 0.8);
-    if (camCmd.command === 'zoomOut') user.current.zoom = Math.min(2.1, user.current.zoom * 1.25);
-    if (camCmd.command === 'reset') user.current = { polar: theme.camera.polar, azimuth: theme.camera.azimuth, zoom: 1 };
+    if (camCmd.command === 'zoomOut') user.current.zoom = Math.min(3, user.current.zoom * 1.25);
+    if (camCmd.command === 'reset') user.current = preset();
     onZoomFactor?.(user.current.zoom);
     apply(0.6);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -183,10 +220,10 @@ export function CameraController({ dims, theme, layout, focus, open, chrome, red
       rotateSpeed={0.6}
       zoomSpeed={0.8}
       panSpeed={0.7}
-      minPolarAngle={0}
-      maxPolarAngle={1.28}
-      minAzimuthAngle={-1.1}
-      maxAzimuthAngle={1.1}
+      minPolarAngle={viewpoint.limits.minPolar}
+      maxPolarAngle={viewpoint.limits.maxPolar}
+      minAzimuthAngle={viewpoint.limits.minAzimuth}
+      maxAzimuthAngle={viewpoint.limits.maxAzimuth}
       enableZoom
       enablePan
       screenSpacePanning
