@@ -43,6 +43,9 @@ test.describe('progressive web app', () => {
     expect(href).toBe('./manifest.webmanifest');
     const manifest = await (await request.get(new URL(href!, baseURL).toString())).json();
     expect(manifest).toMatchObject({ name: 'Bookscape 3D', short_name: 'Bookscape', display: 'standalone', start_url: './', scope: './' });
+    // Chrome resolves `id` against the site's origin, not the manifest's folder. A relative id such as "./"
+    // would collide with every other app on the same GitHub Pages origin, so the id must be unique by name.
+    expect(new URL(manifest.id, new URL(baseURL!).origin).pathname).toBe('/bookscape-3d');
     const sizes = manifest.icons.map((i: { sizes: string; purpose: string }) => `${i.sizes}:${i.purpose}`);
     expect(sizes).toEqual(expect.arrayContaining(['192x192:any', '512x512:any', '512x512:maskable']));
     for (const icon of manifest.icons) expect((await request.get(new URL(icon.src, new URL(href!, baseURL)).toString())).ok()).toBe(true);
