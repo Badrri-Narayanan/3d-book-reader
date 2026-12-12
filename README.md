@@ -125,7 +125,7 @@ src/
 
 ## Deploying to GitHub Pages
 
-This repository deploys automatically: every push to `main` runs `.github/workflows/deploy.yml`, which installs dependencies, type-checks, runs the unit, UI and Playwright tests, builds the site, uploads `dist/` and deploys it to https://badrri-narayanan.github.io/3d-book-reader/. Pull requests run the same build and tests without deploying.
+This repository deploys automatically: every push to `main` runs `.github/workflows/deploy.yml`, which type-checks, runs the unit and UI tests and builds the site in one job while the Playwright tests run in three parallel shards (with the browser cached between runs), then deploys `dist/` to https://badrri-narayanan.github.io/3d-book-reader/ once everything passes. Pull requests run the same build and tests without deploying.
 
 To deploy your own fork:
 

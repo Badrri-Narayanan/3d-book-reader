@@ -7,9 +7,14 @@ const BASE = '/bookscape-3d/';
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  timeout: 90_000,
+  // The slowest test takes ~18 s locally and ~2.5× that on CI; a broken test fails at 60 s
+  // rather than waiting out a longer limit (and again on retry).
+  timeout: 60_000,
   expect: { timeout: 20_000 },
-  fullyParallel: false,
+  // Lets CI shard individual tests (not whole files) evenly across machines. Tests still run
+  // one at a time per machine: SwiftShader renders WebGL on the CPU, and parallel 3D pages
+  // on one runner are slower and flakier, not faster.
+  fullyParallel: true,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',

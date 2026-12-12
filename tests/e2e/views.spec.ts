@@ -151,8 +151,9 @@ test.describe('links and keys', () => {
     const scene = page.getByTestId('book-scene');
     const box = (await scene.boundingBox())!;
     let spot: [number, number] | null = null;
-    for (let y = box.y + box.height * 0.95; y > box.y + box.height * 0.5 && !spot; y -= 6)
-      for (let x = box.x + box.width * 0.5; x < box.x + box.width * 0.9 && !spot; x += 12) {
+    // Links here are ~13 px tall and ~250 px wide on screen, so a coarse grid finds them.
+    for (let y = box.y + box.height * 0.95; y > box.y + box.height * 0.5 && !spot; y -= 9)
+      for (let x = box.x + box.width * 0.5; x < box.x + box.width * 0.9 && !spot; x += 30) {
         await page.mouse.move(x, y);
         if ((await scene.evaluate((el) => el.style.cursor)) === 'pointer') spot = [x, y];
       }
