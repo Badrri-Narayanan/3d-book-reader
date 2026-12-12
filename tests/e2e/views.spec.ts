@@ -11,6 +11,14 @@ async function openPdf(page: Page, file: string, name: RegExp) {
   await waitForOpenBook(page);
 }
 
+/** Opens Go to from the page indicator (the `g` shortcut is covered by the view-switching test). */
+async function goTo(page: Page, n: number) {
+  await wake(page);
+  await page.getByTestId('goto-button').click();
+  await page.getByTestId('goto-input').fill(String(n));
+  await page.getByTestId('goto-input').press('Enter');
+}
+
 async function setView(page: Page, id: '3d' | 'single' | 'double' | 'scroll') {
   await wake(page);
   await page.getByTestId('view-button').click();
@@ -69,9 +77,7 @@ test.describe('continuous scroll and A4 sheets', () => {
     await expect(page.locator('[data-testid=page-frame][data-page="1"]')).toBeVisible();
     expect(await ratio(0)).toBeCloseTo(210 / 297, 2); // A4
     expect(await ratio(1)).toBeCloseTo(210 / 297, 2); // US Letter → A4 sheet, letterboxed
-    await page.keyboard.press('g');
-    await page.getByTestId('goto-input').fill('4');
-    await page.getByTestId('goto-input').press('Enter');
+    await goTo(page, 4);
     await expect(page.locator('[data-testid=page-frame][data-page="3"]')).toBeVisible();
     expect(await ratio(3)).toBeCloseTo(297 / 210, 2); // landscape page → landscape A4
     await expect(page.locator('[data-testid=page-frame][data-page="5"]')).toBeAttached();
@@ -103,9 +109,7 @@ test.describe('continuous scroll and A4 sheets', () => {
     await expect(page.getByTestId('scroll-viewer')).toBeVisible();
     // Only pages near the viewport are real frames; the rest are cheap placeholders.
     expect(await page.locator('[data-testid=page-frame]').count()).toBeLessThan(15);
-    await page.keyboard.press('g');
-    await page.getByTestId('goto-input').fill('250');
-    await page.getByTestId('goto-input').press('Enter');
+    await goTo(page, 250);
     await expect.poll(() => pageNumber(page)).toBe(250);
     await expect(page.locator('[data-testid=page-frame][data-page="249"] canvas')).toHaveClass(/opacity-100/);
     await page.getByTestId('scroll-viewer').evaluate((el) => el.scrollBy(0, 4000));
@@ -116,10 +120,13 @@ test.describe('continuous scroll and A4 sheets', () => {
     await openPdf(page, 'small.pdf', /Open Fixture Small PDF/);
     await setView(page, 'scroll');
     const width = () => page.locator('[data-testid=page-frame][data-page="0"]').evaluate((el) => el.clientWidth);
+    await wake(page);
     await page.getByTestId('zoom-mode').selectOption('actual');
     await expect.poll(width).toBe(794);
+    await wake(page);
     await page.getByRole('button', { name: /Zoom in/ }).click();
     await expect(page.getByTestId('zoom-level')).toHaveText('110%');
+    await wake(page);
     await page.getByTestId('zoom-mode').selectOption('width');
     await expect.poll(width).toBeGreaterThan(900);
   });

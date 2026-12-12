@@ -36,7 +36,10 @@ export interface LeafPose {
   corner: number;
   /** Y of the spine hinge. */
   hingeY: number;
-  /** Stack heights the leaf rests on when lying on the right/left side. */
+  /**
+   * Height of the stack top above the hinge on the right/left side. Negative when a thin
+   * stack lies below the hinge (the page then dips down out of the spine).
+   */
   liftRight: number;
   liftLeft: number;
 }
@@ -82,8 +85,8 @@ export function deformLeaf(positions: Float32Array | number[], d: LeafDims, pose
   const rows = d.segZ + 1;
   const ds = d.width / d.segX;
   const G = Math.max(1e-4, d.gutter);
-  const phiR = Math.min(1.25, (2 * pose.liftRight) / G);
-  const phiL = Math.min(1.25, (2 * pose.liftLeft) / G);
+  const phiR = gutterAngle(pose.liftRight, G);
+  const phiL = gutterAngle(pose.liftLeft, G);
   const p = pose.p;
   const env = Math.sin(Math.PI * p); // curl envelope: 0 at rest, 1 mid-turn
   const dir = pose.dir;
@@ -103,7 +106,9 @@ export function deformLeaf(positions: Float32Array | number[], d: LeafDims, pose
       const g = 1 - smoothstep(0, G, s);
       const base = (1 - p) * (phiR * g) + p * (Math.PI - phiL * g);
       const bend = dir * env * (pose.curl * 0.95 * Math.pow(t, 1.5) + zn * 0.6 * t);
-      const phi = Math.min(Math.PI, Math.max(0, base + bend));
+      // Keep the curl from folding the page through itself, but let resting pages dip
+      // below the hinge (base < 0 on the right, > π on the left).
+      const phi = Math.min(Math.max(Math.PI, base), Math.max(Math.min(0, base), base + bend));
       x += Math.cos(phi) * ds;
       y += Math.sin(phi) * ds;
       k++;
@@ -112,6 +117,30 @@ export function deformLeaf(positions: Float32Array | number[], d: LeafDims, pose
       positions[k * 3 + 2] = z;
     }
   }
+}
+
+/**
+ * Angle at the spine that makes a page curving out of the gutter (φ(s) = φ₀·(1 − smoothstep))
+ * climb exactly `lift` by the end of the gutter. Solved with a few Newton steps on
+ * ∫ sin(φ₀·g(s)) ds = lift; the small-angle guess 2·lift/G undershoots on thick books.
+ */
+export function gutterAngle(lift: number, gutter: number): number {
+  const N = 24;
+  const ds = gutter / N;
+  const maxAngle = 1.4;
+  let phi = Math.max(-maxAngle, Math.min(maxAngle, (2 * lift) / gutter));
+  for (let iter = 0; iter < 4; iter++) {
+    let f = -lift;
+    let df = 0;
+    for (let i = 0; i < N; i++) {
+      const g = 1 - smoothstep(0, gutter, (i + 0.5) * ds);
+      f += Math.sin(phi * g) * ds;
+      df += g * Math.cos(phi * g) * ds;
+    }
+    if (Math.abs(df) < 1e-9) break;
+    phi = Math.max(-maxAngle, Math.min(maxAngle, phi - f / df));
+  }
+  return phi;
 }
 
 /**

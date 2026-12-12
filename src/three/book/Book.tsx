@@ -254,15 +254,19 @@ export function Book({ session, dims, theme, quality, rtl = false, pose: bookPos
     const heightsChanged = Math.abs(hL - f.hL) > 1e-6 || Math.abs(hR - f.hR) > 1e-6;
 
     if (rightStack.current && leftStack.current) {
-      rightStack.current.visible = hR > 1e-4;
-      rightStack.current.scale.y = Math.max(hR, 1e-4);
-      leftStack.current.visible = hL > 1e-4;
-      leftStack.current.scale.y = Math.max(hL, 1e-4);
+      // The stack top rises (or dips) from the hinge at the spine to the stack height:
+      // morph target 0 blends the gutter curve's start from 0 up to the hinge height.
+      for (const [mesh, h] of [[rightStack.current, hR], [leftStack.current, hL]] as const) {
+        mesh.visible = h > 1e-4;
+        mesh.scale.y = Math.max(h, 1e-4);
+        if (!mesh.morphTargetInfluences) mesh.updateMorphTargets();
+        if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = dims.hinge / Math.max(h, 1e-4);
+      }
     }
 
     // Static pages: faces lying on top of each stack.
     const { left, right } = controller.staticLeaves();
-    const pose = { dir: 1 as const, curl: 0, corner: 0, hingeY: dims.coverT + 0.0008, liftRight: hR, liftLeft: hL };
+    const pose = { dir: 1 as const, curl: 0, corner: 0, hingeY: dims.coverT + dims.hinge + 0.0008, liftRight: hR - dims.hinge, liftLeft: hL - dims.hinge };
     if (rightPage.current) {
       rightPage.current.visible = right !== null;
       if (right !== null) {
@@ -300,9 +304,9 @@ export function Book({ session, dims, theme, quality, rtl = false, pose: bookPos
         dir: a.dir,
         curl: a.curl,
         corner: a.corner,
-        hingeY: dims.coverT + 0.0018 + i * 0.0008,
-        liftRight: hR,
-        liftLeft: hL,
+        hingeY: dims.coverT + dims.hinge + 0.0018 + i * 0.0008,
+        liftRight: hR - dims.hinge,
+        liftLeft: hL - dims.hinge,
       });
       g.attributes.position.needsUpdate = true;
       g.computeVertexNormals();

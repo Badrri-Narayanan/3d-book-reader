@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLeafGeometry, deformLeaf, gutterProfile, type LeafDims } from '../../src/three/book/PageGeometry';
+import { createLeafGeometry, deformLeaf, gutterAngle, gutterProfile, type LeafDims } from '../../src/three/book/PageGeometry';
 
 const dims: LeafDims = { width: 1, height: 1.5, segX: 40, segZ: 6, gutter: 0.12 };
 const base = { dir: 1 as const, curl: 1, corner: 0.5, hingeY: 0.03, liftRight: 0, liftLeft: 0 };
@@ -51,6 +51,20 @@ describe('page geometry', () => {
     expect(gutterProfile(0, 0.12)).toBe(0);
     expect(gutterProfile(0.12, 0.12)).toBeCloseTo(1);
     expect(gutterProfile(1, 0.12)).toBe(1);
+  });
+
+  it('reaches the stack top exactly on thick books, and can dip below the hinge', () => {
+    const thick: LeafDims = { ...dims, gutter: 0.384 }; // 1.6 × a 0.24 block
+    const pos = new Float32Array((thick.segX + 1) * (thick.segZ + 1) * 3);
+    // Half of a thick 0.24 block above the hinge: the small-angle formula would fall short.
+    deformLeaf(pos, thick, { ...base, curl: 0, p: 0, liftRight: 0.12 });
+    expect(row(pos, 2)[thick.segX][1]).toBeCloseTo(0.03 + 0.12, 3);
+    expect(Math.abs(gutterAngle(0.12, 0.384))).toBeLessThan(1.4);
+    // A thin left stack below the hinge: the resting left page slopes down out of the spine.
+    deformLeaf(pos, thick, { ...base, curl: 0, p: 1, liftLeft: -0.1 });
+    const end = row(pos, 2)[thick.segX];
+    expect(end[1]).toBeCloseTo(0.03 - 0.1, 3);
+    expect(end[0]).toBeLessThan(0);
   });
 
   it('builds an indexed grid with UVs', () => {

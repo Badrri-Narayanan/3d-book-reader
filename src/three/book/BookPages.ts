@@ -12,6 +12,9 @@ import { hash01 } from '../../utils/math';
  */
 export function createStackGeometry(d: BookDims, samples = 24): THREE.BufferGeometry {
   const positions: number[] = [];
+  // Morph target: the same faces with a flat top (y = 1). Blending by hinge/height raises the
+  // spine end of the gutter curve to the hinge while the outer part stays at the stack height.
+  const flat: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
   const inset = 0.004; // stack sits a hair inside the page outline
@@ -25,6 +28,7 @@ export function createStackGeometry(d: BookDims, samples = 24): THREE.BufferGeom
       const x = (i / samples) * W;
       const top = gutterProfile(x, d.gutter);
       positions.push(x, 0, z, x, top, z);
+      flat.push(x, 0, z, x, 1, z);
       uvs.push(x / W, 0, x / W, top);
     }
     for (let i = 0; i < samples; i++) {
@@ -49,6 +53,7 @@ export function createStackGeometry(d: BookDims, samples = 24): THREE.BufferGeom
       const z = -zh + (c / cols) * zh * 2;
       const jitter = (hash01(r * 31 + c * 7) - 0.5) * 0.0025 + Math.sin((c / cols) * Math.PI) * -0.004;
       positions.push(W + jitter, y, z);
+      flat.push(W + jitter, y, z);
       uvs.push(c / cols, y);
     }
   }
@@ -62,10 +67,15 @@ export function createStackGeometry(d: BookDims, samples = 24): THREE.BufferGeom
     }
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(indices);
+  // Normals from the flat-topped shape: the base cap is degenerate at the spine (zero height),
+  // which would give invalid normals there once the morph raises it. Both shapes share them.
+  const flatAttr = new THREE.Float32BufferAttribute(flat, 3);
+  g.setAttribute('position', flatAttr);
   g.computeVertexNormals();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.morphAttributes.position = [flatAttr];
   return g;
 }
 

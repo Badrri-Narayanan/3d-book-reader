@@ -12,6 +12,12 @@ export interface BookDims {
   overhang: number;
   radius: number;
   gutter: number;
+  /**
+   * Height of the spine hinge above the back board. Pages fan out from the middle of the
+   * text block, as in a bound book, so each side only rises (or dips) by half the block
+   * rather than climbing the whole stack out of the gutter.
+   */
+  hinge: number;
 }
 
 /** Page height is fixed at 1.6 world units; width follows the document's aspect ratio. */
@@ -31,7 +37,8 @@ export function computeBookDims(aspect: number, pageCount: number, theme: ThemeV
     coverT: theme.book.coverThickness,
     overhang: theme.book.overhang,
     radius: theme.book.radius,
-    gutter: Math.max(0.1 * W, 1.45 * block),
+    gutter: Math.max(0.1 * W, 1.6 * block),
+    hinge: block / 2,
   };
 }
 
