@@ -8,13 +8,15 @@ async function openPdf(page: Page, file: string, name: RegExp) {
   await page.goto('./');
   await importFiles(page, [file]);
   await page.getByRole('button', { name }).click();
-  await expect(page.getByTestId('page-indicator')).toContainText('of');
+  await waitForOpenBook(page);
 }
 
 async function setView(page: Page, id: '3d' | 'single' | 'double' | 'scroll') {
   await wake(page);
   await page.getByTestId('view-button').click();
   await page.getByTestId(`viewmode-${id}`).click();
+  const viewer = { '3d': 'book-scene', single: 'paged-viewer', double: 'paged-viewer', scroll: 'scroll-viewer' }[id];
+  await expect(page.getByTestId(viewer)).toBeVisible();
 }
 
 test.describe('view modes', () => {

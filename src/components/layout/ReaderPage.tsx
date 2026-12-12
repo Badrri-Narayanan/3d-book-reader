@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
 import { useReaderSession } from '../../hooks/useReaderSession';
 import { useViewport } from '../../hooks/useViewport';
 import { useFullscreen } from '../../hooks/useFullscreen';
@@ -71,7 +71,8 @@ export function ReaderPage({ bookId }: { bookId: string }) {
   const viewPref = useSettingsStore((s) => s.view);
   const resolved = resolveView(viewPref, vp.width, vp.height, vp.coarsePointer);
   const view: ViewMode = !webgl && resolved === '3d' ? 'single' : resolved;
-  useEffect(() => {
+  // A layout effect, so a key pressed right after switching views already sees the new view.
+  useLayoutEffect(() => {
     if (useReaderStore.getState().view !== view) setStore({ view });
   }, [view, setStore]);
 

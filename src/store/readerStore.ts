@@ -100,7 +100,8 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
   set: (patch) => set(patch),
   setOverlay: (overlay) => set({ overlay }),
   cameraCommand: (command) => set({ camera: { command, nonce: get().camera.nonce + 1 } }),
-  reset: () => set({ ...INITIAL, camera: { command: null, nonce: get().camera.nonce } }),
+  // View and layout describe the screen, not the book; ReaderPage owns them, so opening a book keeps them.
+  reset: () => set({ ...INITIAL, view: get().view, layout: get().layout, camera: { command: null, nonce: get().camera.nonce } }),
 }));
 
 export const selectCurrentPage = (s: ReaderState) => currentPageFor(s.position, s.focus, s.layout, s.pageCount);

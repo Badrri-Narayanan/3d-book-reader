@@ -247,6 +247,7 @@ export function useReaderSession(bookId: string) {
     // Flat viewers have no cover to open; the 3D book opens its cover on (re)entry.
     const applyView = () => {
       if (isFlat()) {
+        if (controller.isBusy) controller.reset(controller.leafCount, controller.position);
         controller.setEnabled(true);
         if (!store.getState().isOpen) store.setState({ isOpen: true });
       } else if (motion.openness < 0.99) {
