@@ -19,6 +19,7 @@ import { QUALITY_PRESETS, probeDevice } from '../utils/quality';
 import { SAMPLE_BOOK } from '../services/book/sampleBook';
 import { createId } from '../utils/id';
 import { isAbortError } from '../utils/async';
+import { pageToFrame } from '../readers/common/frames';
 
 interface Internals {
   adapter: BookReaderAdapter;
@@ -131,6 +132,13 @@ export function useReaderSession(bookId: string) {
         pageCount,
         aspect: adapter.getPageAspect(),
         meta: { title: record.title, author: record.author, coverDataUrl: record.coverDataUrl, coverColor: record.coverColor },
+        links: adapter.getPageLinks
+          ? async (index: number) => {
+              const bookAspect = adapter.getPageAspect();
+              const [links, pageAspect] = await Promise.all([adapter.getPageLinks!(index), adapter.getPageAspectAt?.(index) ?? bookAspect]);
+              return links.map((l) => ({ ...l, rect: pageToFrame(l.rect, pageAspect, bookAspect) }));
+            }
+          : undefined,
       });
       if (record.format !== 'sample') void useBookStore.getState().updateBook(bookId, { lastOpenedAt: Date.now() });
     })().catch((e) => {

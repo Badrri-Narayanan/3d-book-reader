@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { Panel } from '../common/Panel';
 import { useReaderStore, type Overlay } from '../../store/readerStore';
-import { IconGrid, IconHash, IconLandscape, IconList, IconMoon, IconSettings, IconSpeaker } from '../common/Icons';
+import { IconGrid, IconHash, IconLandscape, IconList, IconMonitor, IconSettings, IconSpeaker } from '../common/Icons';
 
 const ITEMS: { overlay: Exclude<Overlay, null>; label: string; icon: ReactNode }[] = [
-  { overlay: 'display', label: 'Display & camera', icon: <IconMoon /> },
+  { overlay: 'display', label: 'Display & camera', icon: <IconMonitor /> },
   { overlay: 'environment', label: 'Environment & sounds', icon: <IconLandscape /> },
   { overlay: 'speech', label: 'Read aloud', icon: <IconSpeaker /> },
   { overlay: 'goto', label: 'Go to page', icon: <IconHash /> },

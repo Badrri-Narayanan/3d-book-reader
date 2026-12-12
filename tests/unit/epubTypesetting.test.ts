@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractFlow } from '../../src/readers/epub/FlowExtractor';
+import { extractFlow, resolveHref } from '../../src/readers/epub/FlowExtractor';
 import { Typesetter, pageIndexForPos, type TypesetChapter } from '../../src/readers/epub/EpubTypesetter';
 import { DEFAULT_TYPOGRAPHY } from '../../src/types/settings';
 
@@ -28,6 +28,23 @@ describe('FlowExtractor', () => {
     expect(anchors.get('top')).toBe(0);
     expect(anchors.get('end')).toBe(7);
     expect(blocks[7].type === 'text' && blocks[7].align).toBe('center');
+  });
+
+  it('keeps links on runs, resolved against the chapter path', () => {
+    expect(resolveHref('ch2.xhtml#n1', 'OEBPS/text/ch0.xhtml')).toBe('OEBPS/text/ch2.xhtml#n1');
+    expect(resolveHref('#top', 'OEBPS/text/ch0.xhtml')).toBe('OEBPS/text/ch0.xhtml#top');
+    expect(resolveHref('../notes/n.xhtml', 'OEBPS/text/ch0.xhtml')).toBe('OEBPS/notes/n.xhtml');
+    expect(resolveHref('https://example.com/a', 'OEBPS/text/ch0.xhtml')).toBe('https://example.com/a');
+    const { blocks } = extractFlow(doc(`<p>See <a href="ch2.xhtml#n1">note <em>one</em></a> or <a href="https://example.com">web</a>.</p>`), 'text/ch0.xhtml');
+    const p = blocks[0];
+    expect(p.type === 'text' && p.runs.map((r) => [r.text, r.style.href])).toEqual([
+      ['See ', undefined],
+      ['note ', 'text/ch2.xhtml#n1'],
+      ['one', 'text/ch2.xhtml#n1'],
+      [' or ', undefined],
+      ['web', 'https://example.com'],
+      ['.', undefined],
+    ]);
   });
 
   it('flattens table rows and numbers ordered lists', () => {
@@ -62,5 +79,15 @@ describe('Typesetter', () => {
     const target = large[large.length - 2].start;
     expect(pageIndexForPos(large, target)).toBe(large.length - 2);
     expect(pageIndexForPos(large, { chapter: 1, block: 0, char: 0 })).toBe(large.findIndex((p) => p.chapter === 1));
+  });
+
+  it('carries links onto draw operations as separate, link-coloured runs', async () => {
+    const flow = extractFlow(doc(`<p>Read <a href="#later">the later note</a> now.</p>`), 'ch0.xhtml');
+    const [page] = await new Typesetter(2 / 3, DEFAULT_TYPOGRAPHY).layout([{ href: 'ch0.xhtml', flow }], { measure });
+    const text = page.ops.filter((o) => o.kind === 'text');
+    const linked = text.filter((o) => o.kind === 'text' && o.href);
+    expect(linked.map((o) => o.kind === 'text' && o.text.trim())).toEqual(['the later note']);
+    expect(linked[0].kind === 'text' && linked[0].href).toBe('ch0.xhtml#later');
+    expect(text.find((o) => o.kind === 'text' && !o.href && o.text.includes('Read'))).toBeTruthy();
   });
 });

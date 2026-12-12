@@ -48,7 +48,8 @@ export const IconPause = (p: SVGProps<SVGSVGElement>) => <Base {...p}><path d="M
 export const IconPlay = (p: SVGProps<SVGSVGElement>) => <Base {...p}><path d="M7 5l12 7-12 7z" /></Base>;
 export const IconStop = (p: SVGProps<SVGSVGElement>) => <Base {...p}><rect x="6" y="6" width="12" height="12" rx="1.5" /></Base>;
 export const IconGrid = (p: SVGProps<SVGSVGElement>) => <Base {...p}><rect x="4" y="4" width="6.5" height="6.5" rx="1" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1" /></Base>;
-export const IconMoon = (p: SVGProps<SVGSVGElement>) => <Base {...p}><path d="M20 14.5A8 8 0 119.5 4a6.5 6.5 0 0010.5 10.5z" /></Base>;
+/** Display settings: a monitor. */
+export const IconMonitor = (p: SVGProps<SVGSVGElement>) => <Base {...p}><rect x="3" y="4" width="18" height="12" rx="1.5" /><path d="M9 20h6M12 16v4" /></Base>;
 export const IconCamera = (p: SVGProps<SVGSVGElement>) => <Base {...p}><path d="M4 8h3l2-2.5h6L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></Base>;
 export const IconLandscape = (p: SVGProps<SVGSVGElement>) => <Base {...p}><path d="M3 19l6-8 4 5 3-3 5 6z" /><circle cx="16.5" cy="7.5" r="2" /></Base>;
 export const IconHash = (p: SVGProps<SVGSVGElement>) => <Base {...p}><path d="M9 4L7 20M17 4l-2 16M4 9h16M3 15h16" /></Base>;

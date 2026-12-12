@@ -17,6 +17,8 @@ export interface InlineStyle {
   mono: boolean;
   sup: boolean;
   smallCaps: boolean;
+  /** Link target, resolved against the chapter's own path (`chapter.xhtml#id`) or absolute (https:, mailto:). */
+  href?: string;
 }
 
 export interface Run {
@@ -66,9 +68,22 @@ const readAlign = (el: Element): 'left' | 'center' | 'right' | undefined => {
   return undefined;
 };
 
-const inlineStyleFor = (el: Element, parent: InlineStyle): InlineStyle => {
+/** Resolves a link against the chapter's path inside the book; absolute URLs pass through. */
+export function resolveHref(href: string, chapterHref: string): string {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return href;
+  try {
+    const u = new URL(href, `http://book.invalid/${chapterHref}`);
+    return decodeURIComponent(u.pathname.slice(1)) + u.hash;
+  } catch {
+    return href;
+  }
+}
+
+const inlineStyleFor = (el: Element, parent: InlineStyle, chapterHref: string): InlineStyle => {
   const tag = el.localName.toLowerCase();
   const s: InlineStyle = { ...parent };
+  const href = tag === 'a' ? (el.getAttribute('href') ?? el.getAttributeNS('http://www.w3.org/1999/xlink', 'href')) : null;
+  if (href) s.href = resolveHref(href, chapterHref);
   if (tag === 'b' || tag === 'strong') s.bold = true;
   if (tag === 'i' || tag === 'em' || tag === 'cite' || tag === 'var' || tag === 'dfn') s.italic = !parent.italic || tag === 'cite';
   if (tag === 'code' || tag === 'kbd' || tag === 'samp' || tag === 'tt') s.mono = true;
@@ -84,7 +99,7 @@ const inlineStyleFor = (el: Element, parent: InlineStyle): InlineStyle => {
   return s;
 };
 
-export function extractFlow(root: Element): ExtractedFlow {
+export function extractFlow(root: Element, chapterHref = ''): ExtractedFlow {
   const blocks: Block[] = [];
   const anchors = new Map<string, number>();
   let runs: Run[] = [];
@@ -164,7 +179,7 @@ export function extractFlow(root: Element): ExtractedFlow {
     }
 
     if (!BLOCK_TAGS.has(tag)) {
-      const s = inlineStyleFor(el, style);
+      const s = inlineStyleFor(el, style, chapterHref);
       el.childNodes.forEach((c) => walk(c, s, depth, listCounter));
       return;
     }
@@ -188,7 +203,7 @@ export function extractFlow(root: Element): ExtractedFlow {
     } else if (tag === 'dd') current = { kind: 'blockquote', align, depth: depth + 1 };
     else current = { kind: prev.kind === 'blockquote' || prev.kind === 'li' ? prev.kind : 'p', align: align ?? (prev.kind === 'blockquote' ? prev.align : undefined), depth };
 
-    const s = h ? { ...style, bold: false } : inlineStyleFor(el, style);
+    const s = h ? { ...style, bold: false } : inlineStyleFor(el, style, chapterHref);
     if (tag === 'tr') {
       // Tables are flattened to one line per row; cells are separated by an en space + bar.
       const cells = Array.from(el.children).filter((c) => /^t[dh]$/.test(c.localName));

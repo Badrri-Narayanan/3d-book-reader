@@ -172,7 +172,7 @@ await epub('sample.epub', {
   title: 'Fixture Reflowable Book',
   author: 'Ada Example',
   chapters: [
-    { title: 'Chapter 1: Beginnings', body: `<h1>Chapter 1</h1><h2>Beginnings</h2>${para(8)}<blockquote><p>A quotation, set apart from the text.</p></blockquote><ul><li>First point</li><li>Second point</li></ul>` },
+    { title: 'Chapter 1: Beginnings', body: `<h1>Chapter 1</h1><h2>Beginnings</h2><p>Skip ahead to <a href="ch2.xhtml#c3">Chapter 3</a>, or visit <a href="https://example.com/epub">the website</a>.</p>${para(8)}<blockquote><p>A quotation, set apart from the text.</p></blockquote><ul><li>First point</li><li>Second point</li></ul>` },
     { title: 'Chapter 2: Pictures', body: `<h1>Chapter 2</h1><p>Here is an illustration:</p><img src="../images/figure.png" alt="Checkered figure"/><p class="caption">Figure 1. A test pattern.</p>${para(6)}` },
     { title: 'Chapter 3: Endings', body: `<h1 id="c3">Chapter 3</h1>${para(10)}<hr/><p style="text-align:center">The End</p>` },
   ],

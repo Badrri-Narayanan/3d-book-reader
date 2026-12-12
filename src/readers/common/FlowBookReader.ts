@@ -1,4 +1,4 @@
-import type { BookReaderAdapter, OpenOptions, PageText, RenderTarget, TextSpan } from '../interfaces/BookReaderAdapter';
+import type { BookReaderAdapter, OpenOptions, PageLink, PageText, RenderTarget, TextSpan } from '../interfaces/BookReaderAdapter';
 import { DocumentError } from '../interfaces/BookReaderAdapter';
 import type { BookFormat, DocumentMetadata, ReadingLocation, TocEntry } from '../../types/book';
 import { DEFAULT_TYPOGRAPHY, type Typography } from '../../types/settings';
@@ -61,7 +61,7 @@ export abstract class FlowBookReader implements BookReaderAdapter {
     this.chapters = [];
     for (let i = 0; i < source.chapters.length; i++) {
       const c = source.chapters[i];
-      this.chapters.push({ href: c.href, title: c.title, flow: extractFlow(c.root) });
+      this.chapters.push({ href: c.href, title: c.title, flow: extractFlow(c.root, c.href) });
       if (i % 4 === 3) { await yieldToMain(); throwIfAborted(options.signal); }
       options.onProgress?.(0.1 + 0.3 * ((i + 1) / source.chapters.length), 'Reading chapters');
     }
@@ -189,6 +189,41 @@ export abstract class FlowBookReader implements BookReaderAdapter {
       prevY = op.y;
     }
     return { text, spans };
+  }
+
+  /**
+   * Links from the typeset draw operations: web and mail links open as URLs; links into the
+   * book (`chapter.xhtml#note-3`) resolve to the page where their target is set.
+   */
+  async getPageLinks(index: number): Promise<PageLink[]> {
+    const layout = this.pages[index];
+    if (!layout) return [];
+    const pageH = REF_WIDTH / this.aspect;
+    const out: (PageLink & { href: string; y: number })[] = [];
+    for (const op of layout.ops) {
+      if (op.kind !== 'text' || !op.href) continue;
+      const size = parseFloat(/([\d.]+)px/.exec(op.font)?.[1] ?? '16');
+      const rect: PageLink['rect'] = [op.x / REF_WIDTH, (op.y - size * 0.86) / pageH, this.measure(op.text, op.font) / REF_WIDTH, (size * 1.18) / pageH];
+      // Join pieces of the same link on the same line (split by font changes or justification).
+      const prev = out[out.length - 1];
+      if (prev && prev.href === op.href && Math.abs(prev.y - op.y) < 0.5) {
+        prev.rect[2] = rect[0] + rect[2] - prev.rect[0];
+        continue;
+      }
+      const target = this.resolveLink(op.href);
+      if (target) out.push({ ...target, rect, href: op.href, y: op.y });
+    }
+    return out.map(({ rect, url, pageIndex }) => ({ rect, url, pageIndex }));
+  }
+
+  private resolveLink(href: string): Omit<PageLink, 'rect'> | null {
+    if (/^(https?:|mailto:)/i.test(href)) return { url: href };
+    if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return null; // other schemes are not followed
+    const [file, frag] = href.split('#');
+    const ci = this.findChapter(file);
+    if (ci < 0) return null;
+    const block = frag ? this.chapters[ci].flow.anchors.get(frag) ?? 0 : 0;
+    return { pageIndex: pageIndexForPos(this.pages, { chapter: ci, block, char: 0 }) };
   }
 
   getLanguage(): string | undefined {

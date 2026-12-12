@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useReaderSession } from '../../hooks/useReaderSession';
 import { useViewport } from '../../hooks/useViewport';
 import { useFullscreen } from '../../hooks/useFullscreen';
@@ -99,8 +99,17 @@ export function ReaderPage({ bookId }: { bookId: string }) {
   }, [setStore]);
 
   // Keyboard navigation — an accessible alternative to dragging pages.
+  // The listener is registered once and calls the latest handler through a ref: a key press
+  // that wakes the hidden controls re-renders this page mid-dispatch, and a listener that was
+  // removed and re-added during that dispatch would never receive the press.
+  const onKeyRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const onKey = (e: KeyboardEvent) => onKeyRef.current(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  useEffect(() => {
+    onKeyRef.current = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const s = useReaderStore.getState();
       // Ctrl/Cmd+F opens the book search instead of the browser's (which can't see the 3D pages).
@@ -235,9 +244,7 @@ export function ReaderPage({ bookId }: { bookId: string }) {
       }
       e.preventDefault();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [toggleBookmark, fs, cameraCommand, reader]);
+  });
 
   // Toolbars are overlays; reserve a little vertical room so the book isn't hidden under them.
   const chrome = fs.immersive ? 0.04 : Math.min(0.22, 112 / Math.max(320, vp.height));

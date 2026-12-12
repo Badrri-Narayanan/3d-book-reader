@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { IconBack, IconCollapse, IconExpand, IconLandscape, IconMore, IconSearch, IconSettings, IconSpeaker, IconMoon } from '../common/Icons';
+import { IconBack, IconCollapse, IconExpand, IconLandscape, IconMore, IconSearch, IconSettings, IconSpeaker, IconMonitor } from '../common/Icons';
 import { IconButton } from '../common/IconButton';
 import { selectCurrentPage, spreadPages, useReaderStore } from '../../store/readerStore';
 import { useSpeechStore } from '../../store/speechStore';
@@ -49,7 +49,7 @@ export function TopBar({ hidden, onBack, fullscreen, viewButton }: Props) {
             <IconLandscape />
           </IconButton>
           <IconButton label="Display: reading mode, Night Light, camera (D)" active={overlay === 'display'} onClick={() => toggle('display')} data-testid="display-button">
-            <IconMoon />
+            <IconMonitor />
           </IconButton>
           <IconButton label="Reading settings" active={overlay === 'settings'} onClick={() => toggle('settings')} data-testid="settings-button">
             <IconSettings />

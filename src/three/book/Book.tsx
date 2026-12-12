@@ -6,6 +6,7 @@ import type { BookSession } from './BookSession';
 import type { BookDims } from './BookDimensions';
 import { createLeafGeometry, deformLeaf, type LeafDims } from './PageGeometry';
 import { createSpineGeometry, createStackGeometry, updateSpineGeometry } from './BookPages';
+import { PAGE_MESH } from './BookSession';
 import { PaperMaterial } from '../materials/PaperMaterial';
 import { bindingColor, updateCoverMaterial } from '../materials/CoverMaterial';
 import { canvasTexture, drawCoverArt, drawSpineArt, endpaperTexture, pageEdgeTexture } from '../materials/proceduralTextures';
@@ -287,6 +288,7 @@ export function Book({ session, dims, theme, quality, rtl = false, pose: bookPos
       for (const g of [geo.right, geo.left]) {
         g.attributes.position.needsUpdate = true;
         g.computeVertexNormals();
+        g.computeBoundingSphere(); // keeps culling and link hit-testing in step with the shape
       }
     }
 
@@ -367,7 +369,7 @@ export function Book({ session, dims, theme, quality, rtl = false, pose: bookPos
       <mesh geometry={geo.cover} material={mats.cover} position={[coverW / 2, dims.coverT / 2, 0]} castShadow={shadows} receiveShadow={shadows} />
       <mesh geometry={geo.endpaper} material={mats.endpaper} position={[(dims.W + dims.overhang * 0.4) / 2, dims.coverT + 0.0004, 0]} rotation-x={-Math.PI / 2} receiveShadow={shadows} />
       <mesh ref={rightStack} geometry={geo.stack} material={mats.edge} position={[0, dims.coverT, 0]} receiveShadow={shadows} castShadow={shadows} />
-      <mesh ref={rightPage} geometry={geo.right} material={mats.right} receiveShadow={shadows} />
+      <mesh ref={rightPage} name={PAGE_MESH.right} geometry={geo.right} material={mats.right} receiveShadow={shadows} />
 
       {geo.pool.map((g, i) => (
         <mesh
@@ -397,7 +399,7 @@ export function Book({ session, dims, theme, quality, rtl = false, pose: bookPos
           <mesh geometry={geo.art} material={mats.art} position={[-coverW / 2, -0.0012, 0]} rotation={[Math.PI / 2, 0, Math.PI]} />
           <mesh geometry={geo.endpaper} material={mats.endpaper} position={[-(dims.W + dims.overhang * 0.4) / 2, dims.coverT + 0.0004, 0]} rotation-x={-Math.PI / 2} receiveShadow={shadows} />
           <mesh ref={leftStack} geometry={geo.stack} material={mats.edge} position={[0, dims.coverT, 0]} scale-x={-1} receiveShadow={shadows} castShadow={shadows} />
-          <mesh ref={leftPage} geometry={geo.left} material={mats.left} receiveShadow={shadows} />
+          <mesh ref={leftPage} name={PAGE_MESH.left} geometry={geo.left} material={mats.left} receiveShadow={shadows} />
         </group>
       </group>
     </group>

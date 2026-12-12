@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import type { BookSession } from './BookSession';
 import type { BookDims } from './BookDimensions';
 import { useReaderStore, type NavActions } from '../../store/readerStore';
+import type { PageLink } from '../../readers/interfaces/BookReaderAdapter';
+import { PAGE_MESH } from './BookSession';
 
 interface Props {
   session: BookSession;
@@ -49,6 +51,7 @@ const SWIPE_MIN_PX = 36;
  */
 export function PageInteraction({ session, dims, container, controlsRef, nav, wheelZoom, onResetCamera, rtl = false }: Props) {
   const camera = useThree((s) => s.camera);
+  const scene = useThree((s) => s.scene);
 
   useEffect(() => {
     const el = container.current;
@@ -61,6 +64,46 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
     const activePointers = new Set<number>();
     let wheelAccum = 0;
     let wheelCooldown = 0;
+
+    // Links on the two resting pages, fetched whenever the spread changes so a tap can
+    // follow one straight away.
+    const links = new Map<number, PageLink[]>();
+    const visiblePages = () => {
+      const { left, right } = controller.staticLeaves();
+      return { right: right === null ? null : 2 * right, left: left === null ? null : 2 * left + 1 };
+    };
+    const prefetchLinks = () => {
+      if (!session.links || rtl) return;
+      const { left, right } = visiblePages();
+      for (const i of [left, right]) {
+        if (i === null || i >= session.pageCount || links.has(i)) continue;
+        links.set(i, []);
+        session.links(i).then((l) => links.set(i, l), () => undefined);
+      }
+    };
+    prefetchLinks();
+    const unsubLinks = controller.onChange(prefetchLinks);
+
+    /** The link printed under a screen point, using the exact spot hit on the curved page. */
+    const linkAt = (clientX: number, clientY: number): PageLink | null => {
+      if (!session.links || rtl || controller.isBusy || motion.openness < 0.98) return null;
+      const meshes = [scene.getObjectByName(PAGE_MESH.right), scene.getObjectByName(PAGE_MESH.left)].filter((m): m is THREE.Object3D => !!m?.visible);
+      const r = el.getBoundingClientRect();
+      raycaster.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+      const h = raycaster.intersectObjects(meshes, false)[0];
+      if (!h?.uv) return null;
+      const isRight = h.object.name === PAGE_MESH.right;
+      const page = isRight ? visiblePages().right : visiblePages().left;
+      if (page === null) return null;
+      // The left page shows the leaf's back face, mirrored along the page width.
+      const x = isRight ? h.uv.x : 1 - h.uv.x;
+      const y = 1 - h.uv.y;
+      return links.get(page)?.find(({ rect: [lx, ly, lw, lh] }) => x >= lx && x <= lx + lw && y >= ly && y <= ly + lh) ?? null;
+    };
+    const follow = (link: PageLink) => {
+      if (link.url) window.open(link.url, '_blank', 'noopener,noreferrer');
+      else if (link.pageIndex !== undefined) nav?.goToPage(link.pageIndex);
+    };
 
     const project = (clientX: number, clientY: number): THREE.Vector3 | null => {
       const r = el.getBoundingClientRect();
@@ -148,6 +191,7 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
 
     const onMove = (e: PointerEvent) => {
       const g = gesture;
+      if (!g && e.pointerType === 'mouse') el.style.cursor = linkAt(e.clientX, e.clientY) ? 'pointer' : '';
       if (!g || e.pointerId !== g.pointerId) return;
       if (g.swipe) {
         e.preventDefault();
@@ -194,6 +238,7 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
       const g = gesture;
       if (!g || e.pointerId !== g.pointerId) return;
       gesture = null;
+      const link = !g.dragging && !g.swipe && e.type === 'pointerup' && g.onBook ? linkAt(e.clientX, e.clientY) : null;
       if (g.dragging) {
         // Stale velocity (finger rested before lifting) shouldn't fling the page.
         const v = performance.now() - g.lastT > 120 ? 0 : g.velocity;
@@ -203,6 +248,8 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
           if (g.swipe === 1) nav?.next();
           else nav?.prev();
         }
+      } else if (link) {
+        follow(link);
       } else if (e.type === 'pointerup') {
         // Tap. Two-page spread: the page you tapped. Single page (phones) or off the book:
         // the half of the screen you tapped — right goes forward, left goes back.
@@ -259,8 +306,10 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
       el.removeEventListener('wheel', onWheel, { capture: true });
       if (gesture?.dragging) controller.cancelDrag();
       setControls(true);
+      unsubLinks();
+      el.style.cursor = '';
     };
-  }, [session, dims, container, controlsRef, nav, wheelZoom, onResetCamera, camera, rtl]);
+  }, [session, dims, container, controlsRef, nav, wheelZoom, onResetCamera, camera, scene, rtl]);
 
   return null;
 }

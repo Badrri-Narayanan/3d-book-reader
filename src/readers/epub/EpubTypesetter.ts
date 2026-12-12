@@ -18,7 +18,7 @@ export interface FlowPos {
 }
 
 export type DrawOp =
-  | { kind: 'text'; x: number; y: number; text: string; font: string; color: string }
+  | { kind: 'text'; x: number; y: number; text: string; font: string; color: string; href?: string }
   | { kind: 'image'; chapter: number; src: string; x: number; y: number; w: number; h: number }
   | { kind: 'rule'; x1: number; x2: number; y: number };
 
@@ -75,6 +75,8 @@ const KIND: Record<BlockKind, KindStyle> = {
 };
 
 const INK = '#1c1916';
+/** Links are set in a quiet blue-black so they read as links without shouting. */
+const LINK_INK = '#24406b';
 
 interface Token {
   text: string;
@@ -83,6 +85,7 @@ interface Token {
   space: boolean;
   char: number; // char offset within the block
   sup: boolean;
+  href?: string;
 }
 
 interface Line {
@@ -134,7 +137,7 @@ export class Typesetter {
       for (const part of parts) {
         if (!part) continue;
         const space = /^ +$/.test(part);
-        tokens.push({ text: part, font, width: part === '\n' ? 0 : env.measure(part, font), space, char, sup: r.style.sup });
+        tokens.push({ text: part, font, width: part === '\n' ? 0 : env.measure(part, font), space, char, sup: r.style.sup, href: r.style.href });
         char += part.length;
       }
     };
@@ -299,16 +302,21 @@ export class Typesetter {
           let bufFont = '';
           let bufX = x;
           let bufSup = false;
+          let bufHref: string | undefined;
           const color = ks.color ?? INK;
           const flushBuf = () => {
-            if (buf.trim()) cur().ops.push({ kind: 'text', x: bufX, y: bufSup ? baseline - size * 0.38 : baseline, text: buf, font: bufFont, color });
+            if (buf.trim()) {
+              const op: DrawOp = { kind: 'text', x: bufX, y: bufSup ? baseline - size * 0.38 : baseline, text: buf, font: bufFont, color: bufHref ? LINK_INK : color };
+              if (bufHref) op.href = bufHref;
+              cur().ops.push(op);
+            }
             buf = '';
           };
           for (const t of line.tokens) {
             if (t.space) {
               if (extra) { flushBuf(); x += t.width + extra; bufX = x; continue; }
             }
-            if (t.font !== bufFont || t.sup !== bufSup) { flushBuf(); bufFont = t.font; bufSup = t.sup; bufX = x; }
+            if (t.font !== bufFont || t.sup !== bufSup || t.href !== bufHref) { flushBuf(); bufFont = t.font; bufSup = t.sup; bufHref = t.href; bufX = x; }
             buf += t.text;
             x += t.width;
           }

@@ -131,3 +131,45 @@ test.describe('continuous scroll and A4 sheets', () => {
     await expect.poll(width).toBeGreaterThan(900);
   });
 });
+
+test.describe('links and keys', () => {
+  test('EPUB cross-references and web links work in the flat views', async ({ page }) => {
+    await openPdf(page, 'sample.epub', /Open Fixture Reflowable Book/);
+    await setView(page, 'single');
+    // The first chapter opens with a link to Chapter 3 and one to a website.
+    const web = page.locator('a.page-link[href="https://example.com/epub"]');
+    for (let i = 0; i < 4 && !(await web.count()); i++) await page.keyboard.press('ArrowRight');
+    await expect(web).toHaveAttribute('target', '_blank');
+    await page.locator('.page-link[aria-label^="Go to page"]').first().click();
+    await expect.poll(() => pageNumber(page)).toBeGreaterThan(4);
+  });
+
+  test('links on the 3D pages are clickable', async ({ page, context }) => {
+    await openPdf(page, 'small.pdf', /Open Fixture Small PDF/);
+    // Page 1 of the fixture has a web link and an internal link along its bottom edge. Find
+    // them by hovering until the pointer turns into a hand, as a reader would.
+    const scene = page.getByTestId('book-scene');
+    const box = (await scene.boundingBox())!;
+    let spot: [number, number] | null = null;
+    for (let y = box.y + box.height * 0.95; y > box.y + box.height * 0.5 && !spot; y -= 6)
+      for (let x = box.x + box.width * 0.5; x < box.x + box.width * 0.9 && !spot; x += 12) {
+        await page.mouse.move(x, y);
+        if ((await scene.evaluate((el) => el.style.cursor)) === 'pointer') spot = [x, y];
+      }
+    expect(spot, 'a link on the right-hand page').not.toBeNull();
+    const popup = context.waitForEvent('page');
+    await page.mouse.click(spot![0] + 4, spot![1]);
+    expect((await popup).url()).toContain('example.com/bookscape');
+    await expect.poll(() => pageNumber(page)).toBe(1); // following a link doesn't turn the page
+  });
+
+  test('a key press works straight away while the controls are hidden', async ({ page }) => {
+    await page.goto('./#/read/sample');
+    await waitForOpenBook(page);
+    await page.mouse.move(640, 300);
+    await expect(page.getByTestId('bookmark-button').locator('xpath=ancestor::footer')).toHaveAttribute('data-hidden', 'true', { timeout: 15_000 });
+    const a = await pageNumber(page);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => pageNumber(page)).toBeGreaterThan(a);
+  });
+});
