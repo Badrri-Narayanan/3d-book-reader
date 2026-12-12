@@ -143,7 +143,10 @@ export function BookScene({ session, chrome }: Props) {
         frameloop="demand"
         gl={{ antialias: quality.antialias, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }}
         camera={{ fov: theme.camera.fov, near: 0.05, far: 60, position: [0, 4, 4] }}
-        onCreated={({ gl }) => {
+        onCreated={(state) => {
+          const { gl } = state;
+          // Development-only handle for inspecting the scene from the console.
+          if (import.meta.env.DEV) (window as unknown as { __r3f?: unknown }).__r3f = state;
           // Always clear to transparent: the desk scene paints its own background colour,
           // the stylized/clean themes show the CSS gradient behind the canvas.
           gl.setClearColor(0x000000, 0);

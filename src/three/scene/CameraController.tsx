@@ -42,7 +42,8 @@ export function computeFraming(f: FramingInput): { target: THREE.Vector3; distan
   const dV = (depth * Math.cos(seen)) / 2 / (Math.tan(vHalf) * usable);
   const dH = width / 2 / Math.tan(hHalf);
   const distance = Math.max(dV, dH) * 1.06 + (depth / 2) * Math.sin(f.polar);
-  return { target: new THREE.Vector3(tx, f.tilt ? HAND_LIFT : 0, depth * 0.02), distance };
+  // In-hand framing aims a little lower so the hands holding the bottom corners stay in view.
+  return { target: new THREE.Vector3(tx, f.tilt ? HAND_LIFT - 0.1 : 0, depth * 0.02 + (f.tilt ? 0.14 : 0)), distance };
 }
 
 /** How far the book is raised and tilted in the in-hand pose (shared with the Book). */
