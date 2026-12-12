@@ -5,6 +5,7 @@ import { useReadingModeStore } from '../../store/readingModeStore';
 import { READING_MODES, type ReadingModeId } from '../../three/themes/readingModes';
 import { ThemeSwitch } from '../reader-toolbar/ThemeSwitch';
 import { ViewpointPicker } from './ViewpointPicker';
+import { ViewModePicker } from '../viewer/ViewControls';
 import { IconButton } from '../common/IconButton';
 import { IconMinus, IconPlus, IconReset } from '../common/Icons';
 
@@ -23,6 +24,9 @@ export function DisplayPanel() {
 
   return (
     <Panel open={open} title="Display" onClose={() => setOverlay(null)} testId="display-panel">
+      <Section title="View">
+        <ViewModePicker />
+      </Section>
       <Section title="Reading mode">
         <div role="radiogroup" aria-label="Reading mode" className="grid grid-cols-4 gap-2">
           {(Object.keys(READING_MODES) as ReadingModeId[]).map((id) => {

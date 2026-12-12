@@ -2,6 +2,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { pwa } from './pwa.vite.ts';
 
 // A relative base ('./') makes every emitted asset URL relative to index.html, so the
 // same build works at the domain root, under a GitHub Pages repository subpath
@@ -11,7 +12,7 @@ const base = process.env.BASE_PATH ?? './';
 
 export default defineConfig({
   base,
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pwa()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,

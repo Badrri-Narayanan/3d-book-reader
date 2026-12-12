@@ -27,6 +27,8 @@ export interface NavActions {
   next: () => void;
   prev: () => void;
   goToPage: (index: number) => void;
+  /** Record the page the reader scrolled to (continuous view) without animating anything. */
+  syncTo: (index: number) => void;
   open: () => void;
   close: () => Promise<void>;
 }
@@ -52,6 +54,8 @@ interface ReaderState {
   /** Right-to-left reading direction (manga). */
   rtl: boolean;
   format: string;
+  /** The effective view mode (resolved from the preference and the device). */
+  view: 'single' | 'double' | 'scroll' | '3d';
   language: string | undefined;
   toc: TocEntry[];
   bookmarks: Bookmark[];
@@ -81,6 +85,7 @@ const INITIAL = {
   reflowable: false,
   rtl: false,
   format: '',
+  view: '3d' as const,
   language: undefined,
   toc: [],
   bookmarks: [],

@@ -4,7 +4,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import type { BookSession } from './BookSession';
 import type { BookDims } from './BookDimensions';
-import type { NavActions } from '../../store/readerStore';
+import { useReaderStore, type NavActions } from '../../store/readerStore';
 
 interface Props {
   session: BookSession;
@@ -20,6 +20,10 @@ interface Props {
 
 interface Gesture {
   pointerId: number;
+  touch: boolean;
+  onBook: boolean;
+  /** Swipe that doesn't bend a page (e.g. swiping left over a left-hand page): navigate on release. */
+  swipe: 0 | 1 | -1;
   side: 'left' | 'right';
   startX: number;
   startZ: number;
@@ -32,6 +36,7 @@ interface Gesture {
 }
 
 const DRAG_THRESHOLD_PX = 7;
+const SWIPE_MIN_PX = 36;
 
 /**
  * Pointer Events (mouse, pen and touch share one code path) for turning pages.
@@ -104,32 +109,70 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
         return;
       }
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const touch = e.pointerType !== 'mouse';
       const p = project(e.clientX, e.clientY);
-      if (!p) return;
       const open = motion.openness > 0.98;
-      if (!onBook(p, open)) return;
-      e.stopPropagation();
+      const hit = !!p && onBook(p, open);
+      // Mouse: only presses on the book are page gestures; elsewhere they orbit the camera.
+      // Touch: one finger always turns pages (two fingers zoom/rotate — see CameraController),
+      // so page turning works on small screens even when the finger lands beside the page.
+      if (!touch && !hit) return;
       if (!open) {
-        if (motion.openness < 0.02) nav?.open();
+        if (hit) {
+          e.stopPropagation();
+          if (motion.openness < 0.02) nav?.open();
+        }
         return;
       }
-      setControls(false);
-      gesture = { pointerId: e.pointerId, side: p.x >= 0 ? 'right' : 'left', startX: p.x, startZ: p.z, sx: e.clientX, sy: e.clientY, dragging: false, lastP: 0, lastT: performance.now(), velocity: 0 };
+      if (!touch) {
+        e.stopPropagation();
+        setControls(false);
+      }
+      gesture = {
+        pointerId: e.pointerId,
+        touch,
+        onBook: hit,
+        swipe: 0,
+        side: p && p.x >= 0 ? 'right' : 'left',
+        startX: p?.x ?? 0,
+        startZ: p?.z ?? 0,
+        sx: e.clientX,
+        sy: e.clientY,
+        dragging: false,
+        lastP: 0,
+        lastT: performance.now(),
+        velocity: 0,
+      };
       capture(e.pointerId, true);
     };
 
     const onMove = (e: PointerEvent) => {
       const g = gesture;
       if (!g || e.pointerId !== g.pointerId) return;
+      if (g.swipe) {
+        e.preventDefault();
+        return;
+      }
       if (!g.dragging) {
-        if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < DRAG_THRESHOLD_PX) return;
-        const dir = g.side === 'right' ? 1 : -1;
-        const corner = THREE.MathUtils.clamp(g.startZ / (dims.H / 2), -1, 1);
-        if (!controller.beginDrag(dir, corner)) {
+        const dx = e.clientX - g.sx;
+        const dy = e.clientY - g.sy;
+        if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+        if (g.touch && Math.abs(dy) > Math.abs(dx) * 1.3) {
+          // Mostly vertical: not a page gesture.
           gesture = null;
-          setControls(true);
           return;
         }
+        // The swipe's direction decides where to go (swipe left = next), mirrored for
+        // right-to-left books; it bends a page only when that page is under the finger.
+        const intent: 1 | -1 = dx < 0 !== rtl ? 1 : -1;
+        const bendable = g.onBook && ((intent === 1 && g.side === 'right') || (intent === -1 && g.side === 'left'));
+        const corner = THREE.MathUtils.clamp(g.startZ / (dims.H / 2), -1, 1);
+        if (!bendable || !controller.beginDrag(intent, corner)) {
+          g.swipe = intent;
+          e.preventDefault();
+          return;
+        }
+        if (g.touch) setControls(false);
         g.dragging = true;
         g.lastP = g.side === 'right' ? 0 : 1;
       }
@@ -155,8 +198,22 @@ export function PageInteraction({ session, dims, container, controlsRef, nav, wh
         // Stale velocity (finger rested before lifting) shouldn't fling the page.
         const v = performance.now() - g.lastT > 120 ? 0 : g.velocity;
         controller.endDrag(v);
+      } else if (g.swipe && e.type === 'pointerup') {
+        if (Math.abs(e.clientX - g.sx) > SWIPE_MIN_PX) {
+          if (g.swipe === 1) nav?.next();
+          else nav?.prev();
+        }
       } else if (e.type === 'pointerup') {
-        if (g.side === 'right') nav?.next();
+        // Tap. Two-page spread: the page you tapped. Single page (phones) or off the book:
+        // the half of the screen you tapped — right goes forward, left goes back.
+        const single = useReaderStore.getState().layout === 'single';
+        let forward: boolean;
+        if (g.onBook && !single) forward = g.side === 'right';
+        else {
+          const r = el.getBoundingClientRect();
+          forward = e.clientX - r.left > r.width / 2 !== rtl;
+        }
+        if (forward) nav?.next();
         else nav?.prev();
       }
       setControls(true);

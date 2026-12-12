@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BookRecord, Bookmark } from '../types/book';
 import type { BookReaderAdapter } from '../readers/interfaces/BookReaderAdapter';
 import { createReader } from '../readers/createReader';
@@ -164,12 +164,39 @@ export function useReaderSession(bookId: string) {
       opening = true;
       const theme = THEMES[useThemeStore.getState().theme];
       const reduced = prefersReducedMotion(useSettingsStore.getState().motion);
-      void animateOpen(motion, { duration: reduced ? 0.01 : theme.motion.openDuration, stylized: theme.motion.rise && !reduced, onUpdate: () => controllerEmit() }).then(() => {
+      const duration = reduced ? 0.01 : theme.motion.openDuration;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
         opening = false;
+        motion.openness = 1;
+        motion.lift = 0;
         controller.setEnabled(true);
         store.setState({ isOpen: true });
         controllerEmit();
-      });
+      };
+      void animateOpen(motion, { duration, stylized: theme.motion.rise && !reduced, onUpdate: () => controllerEmit() }).then(finish);
+      // Safety net: animation frames pause in background tabs; never leave the book
+      // half-open with page turning locked.
+      window.setTimeout(finish, duration * 1000 + 1200);
+    };
+    const isFlat = () => store.getState().view !== '3d';
+    /** Jump without the 3D riffle (flat viewers, scroll sync). */
+    const jump = (index: number) => {
+      const s = store.getState();
+      const clamped = Math.max(0, Math.min(s.pageCount - 1, index));
+      const { position, focus } = locateAt(clamped);
+      if (position !== controller.position || controller.isBusy) controller.reset(controller.leafCount, position);
+      store.setState({ focus, position });
+      scheduleSave();
+    };
+    const flatStep = (dir: 1 | -1) => {
+      const s = store.getState();
+      if (s.layout === 'double') {
+        const pos = Math.max(0, Math.min(controller.leafCount, controller.position + dir));
+        jump(pos === 0 ? 0 : 2 * pos - 1);
+      } else jump(currentPageFor(s.position, s.focus, s.layout, s.pageCount) + dir);
     };
 
     const nav: NavActions = {
@@ -182,6 +209,7 @@ export function useReaderSession(bookId: string) {
       },
       next: () => {
         const s = store.getState();
+        if (isFlat()) return flatStep(1);
         if (!s.isOpen) return open();
         if (s.layout === 'single' && s.focus === 'left' && spreadPages(controller.position, s.pageCount).right !== null && !controller.isBusy) {
           store.setState({ focus: 'right' });
@@ -192,6 +220,7 @@ export function useReaderSession(bookId: string) {
       },
       prev: () => {
         const s = store.getState();
+        if (isFlat()) return flatStep(-1);
         if (!s.isOpen) return;
         if (s.layout === 'single' && s.focus === 'right' && spreadPages(controller.position, s.pageCount).left !== null && !controller.isBusy) {
           store.setState({ focus: 'left' });
@@ -200,7 +229,12 @@ export function useReaderSession(bookId: string) {
         }
         controller.turn(-1);
       },
+      syncTo: (index) => {
+        const s = store.getState();
+        if (currentPageFor(s.position, s.focus, s.layout, s.pageCount) !== index) jump(index);
+      },
       goToPage: (index) => {
+        if (isFlat()) return jump(index);
         const s = store.getState();
         const clamped = Math.max(0, Math.min(s.pageCount - 1, index));
         const { position, focus } = locateAt(clamped);
@@ -210,10 +244,21 @@ export function useReaderSession(bookId: string) {
       },
     };
     store.setState({ nav });
-    // Open the cover shortly after the scene appears.
-    const t = window.setTimeout(open, 450);
+    // Flat viewers have no cover to open; the 3D book opens its cover on (re)entry.
+    const applyView = () => {
+      if (isFlat()) {
+        controller.setEnabled(true);
+        if (!store.getState().isOpen) store.setState({ isOpen: true });
+      } else if (motion.openness < 0.99) {
+        controller.setEnabled(false);
+        store.setState({ isOpen: false });
+        window.setTimeout(open, 450);
+      }
+    };
+    applyView();
+    const unsubView = store.subscribe((s, prev) => s.view !== prev.view && applyView());
     return () => {
-      window.clearTimeout(t);
+      unsubView();
       store.setState({ nav: null });
     };
   }, [session, scheduleSave, store]);
@@ -302,6 +347,14 @@ export function useReaderSession(bookId: string) {
     return it.adapter.getPageText(index);
   }, []);
   const hasText = useCallback(() => Boolean(internals.current?.adapter.getPageText), []);
+  const getPageLinks = useCallback(async (index: number) => internals.current?.adapter.getPageLinks?.(index) ?? [], []);
+  const getPageAspectAt = useMemo(
+    () =>
+      session && internals.current?.adapter.getPageAspectAt
+        ? (index: number) => internals.current?.adapter.getPageAspectAt?.(index) ?? Promise.resolve(session.aspect)
+        : undefined,
+    [session],
+  );
 
-  return { session, toggleBookmark, removeBookmark, renderPage, getPageText, hasText };
+  return { session, toggleBookmark, removeBookmark, renderPage, getPageText, hasText, getPageLinks, getPageAspectAt };
 }

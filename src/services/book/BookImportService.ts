@@ -94,7 +94,15 @@ export async function importBookFile(file: File, { signal, onProgress }: ImportC
       progress: 0,
     };
     onProgress?.(0.85, 'Saving to your library');
-    await IndexedDbService.addBookWithFile(record, new Blob([data], { type: MIME_BY_FORMAT[format] }));
+    try {
+      await IndexedDbService.addBookWithFile(record, new Blob([data], { type: MIME_BY_FORMAT[format] }));
+    } catch (e) {
+      const name = (e as { name?: string })?.name ?? '';
+      if (name === 'QuotaExceededError' || /quota/i.test(String(e))) {
+        throw new DocumentError(`Not enough browser storage to save “${file.name}”. Remove some books from your library and try again.`, 'unsupported');
+      }
+      throw e;
+    }
     onProgress?.(1, 'Done');
     return record;
   } finally {

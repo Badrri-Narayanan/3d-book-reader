@@ -292,3 +292,62 @@ body {
     display: none !important;
   }
 }
+
+/* ---- Conventional viewers (single, two-page, continuous) ---- */
+.viewer-surface {
+  background: radial-gradient(120% 90% at 50% 0%, #3a3230 0%, #221d1b 60%, #171312 100%);
+}
+[data-theme='stylized'] .viewer-surface {
+  background: radial-gradient(120% 90% at 20% 10%, #fff5ec 0%, #efe6fb 45%, #dde5fb 100%);
+}
+[data-reading-mode='night'] .viewer-surface,
+[data-reading-mode='warm'] .viewer-surface {
+  background: #0d0c0b;
+}
+/* Invisible, selectable text layer aligned over the page image (copy works natively). */
+.text-layer {
+  line-height: 1;
+  overflow: hidden;
+}
+.text-layer span {
+  position: absolute;
+  white-space: pre;
+  color: transparent;
+  transform-origin: 0 0;
+  cursor: text;
+  font-family: sans-serif;
+}
+.text-layer ::selection {
+  background: rgb(80 140 255 / 0.35);
+}
+.page-link {
+  border-radius: 2px;
+}
+.page-link:hover,
+.page-link:focus-visible {
+  background: rgb(80 140 255 / 0.15);
+  outline: 1px solid rgb(80 140 255 / 0.5);
+}
+@keyframes page-in-right {
+  from {
+    transform: translateX(14%);
+    opacity: 0.2;
+  }
+}
+@keyframes page-in-left {
+  from {
+    transform: translateX(-14%);
+    opacity: 0.2;
+  }
+}
+.page-anim-in-right {
+  animation: page-in-right 0.26s var(--ease-out-soft);
+}
+.page-anim-in-left {
+  animation: page-in-left 0.26s var(--ease-out-soft);
+}
+html,
+body {
+  /* Stop horizontal swipes inside the reader from triggering browser back/forward. */
+  overscroll-behavior-x: none;
+}

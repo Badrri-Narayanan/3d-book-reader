@@ -5,6 +5,9 @@ import { LocalStorageService } from '../services/storage/LocalStorageService';
 import type { ViewpointId } from '../three/scene/viewpoints';
 
 export type MotionPreference = 'system' | 'reduce' | 'full';
+export type ViewMode = '3d' | 'single' | 'double' | 'scroll';
+export type ViewPreference = ViewMode | 'auto';
+export type ZoomMode = 'page' | 'width' | 'actual' | 'custom';
 
 export interface Settings {
   quality: QualityPreference;
@@ -14,6 +17,11 @@ export interface Settings {
   motion: MotionPreference;
   autoHideControls: boolean;
   viewpoint: ViewpointId;
+  /** How pages are presented: the 3D book or a conventional viewer. */
+  view: ViewPreference;
+  zoomMode: ZoomMode;
+  /** Zoom factor when zoomMode is 'custom' (1 = actual size). */
+  zoom: number;
 }
 
 interface SettingsState extends Settings {
@@ -36,6 +44,9 @@ const DEFAULTS: Settings = {
   motion: 'system',
   autoHideControls: true,
   viewpoint: 'reading',
+  view: 'auto',
+  zoomMode: 'page',
+  zoom: 1,
 };
 
 const saved = LocalStorageService.get<Settings>('settings', DEFAULTS);
@@ -43,8 +54,8 @@ saved.typography = { ...DEFAULT_TYPOGRAPHY, ...saved.typography };
 
 export const useSettingsStore = create<SettingsState>((set, get) => {
   const persist = () => {
-    const { quality, layout, typography, wheelZoom, motion, autoHideControls, viewpoint } = get();
-    LocalStorageService.set<Settings>('settings', { quality, layout, typography, wheelZoom, motion, autoHideControls, viewpoint });
+    const { quality, layout, typography, wheelZoom, motion, autoHideControls, viewpoint, view, zoomMode, zoom } = get();
+    LocalStorageService.set<Settings>('settings', { quality, layout, typography, wheelZoom, motion, autoHideControls, viewpoint, view, zoomMode, zoom });
   };
   return {
     ...saved,
@@ -81,3 +92,12 @@ export const prefersReducedMotion = (pref: MotionPreference): boolean => {
   if (pref === 'full') return false;
   return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 };
+
+/**
+ * Resolve 'auto': phones held upright get the conventional single-page viewer (easiest to
+ * read on a narrow screen); everything else gets the 3D book. An explicit choice always wins.
+ */
+export function resolveView(pref: ViewPreference, vw: number, vh: number, coarse: boolean): ViewMode {
+  if (pref !== 'auto') return pref;
+  return coarse && vw < 600 && vh > vw ? 'single' : '3d';
+}

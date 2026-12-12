@@ -14,7 +14,15 @@ import { BottomBar } from '../reader-toolbar/BottomBar';
 import { ContentsPanel } from '../reader-toolbar/ContentsPanel';
 import { SettingsPanel } from '../settings/SettingsPanel';
 import { LoadingOverlay } from './LoadingOverlay';
-import { FlatReader } from './FlatReader';
+import { PagedViewer } from '../viewer/PagedViewer';
+import { ScrollViewer } from '../viewer/ScrollViewer';
+import { EdgeNav, ViewModeButton, ZoomBar } from '../viewer/ViewControls';
+import type { PageSource } from '../viewer/PageFrame';
+import type { BookFormat } from '../../types/book';
+import { usePageAspects } from '../viewer/usePageAspects';
+import { frameAspectFor } from '../../readers/common/frames';
+import { resolveView, type ViewMode } from '../../store/settingsStore';
+import { selectCurrentPage } from '../../store/readerStore';
 import { SearchPanel } from '../reader-panels/SearchPanel';
 import { GoToPanel } from '../reader-panels/GoToPanel';
 import { ThumbnailsPanel } from '../reader-panels/ThumbnailsPanel';
@@ -35,7 +43,7 @@ import { useAudioStore } from '../../store/audioStore';
 const BookScene = lazy(() => import('../../three/scene/BookScene').then((m) => ({ default: m.BookScene })));
 
 export function ReaderPage({ bookId }: { bookId: string }) {
-  const { session, toggleBookmark, removeBookmark, renderPage, getPageText, hasText } = useReaderSession(bookId);
+  const { session, toggleBookmark, removeBookmark, renderPage, getPageText, hasText, getPageLinks, getPageAspectAt } = useReaderSession(bookId);
   const pageCount = useReaderStore((s) => s.pageCount);
   const status = useReaderStore((s) => s.status);
   const readingMode = useReadingModeStore((s) => s.mode);
@@ -46,6 +54,7 @@ export function ReaderPage({ bookId }: { bookId: string }) {
   // fullscreen, and pauses when you go back to the bookshelf.
   useEffect(() => () => void useAudioStore.getState().pause(), []);
   const vp = useViewport();
+  const webgl = useMemo(() => hasWebGL(), []);
   const fs = useFullscreen();
   const layoutPref = useSettingsStore((s) => s.layout);
   const autoHide = useSettingsStore((s) => s.autoHideControls);
@@ -56,12 +65,20 @@ export function ReaderPage({ bookId }: { bookId: string }) {
   const reflowable = useReaderStore((s) => s.reflowable);
   const setStore = useReaderStore((s) => s.set);
   const cameraCommand = useReaderStore((s) => s.cameraCommand);
-  const webgl = useMemo(() => hasWebGL(), []);
 
-  // Single page vs spread follows the real viewport (resize, rotation, fullscreen).
+  // View mode: the 3D book or a conventional viewer (remembered; 'auto' picks per device).
+  // Without WebGL the conventional single-page viewer is the fallback.
+  const viewPref = useSettingsStore((s) => s.view);
+  const resolved = resolveView(viewPref, vp.width, vp.height, vp.coarsePointer);
+  const view: ViewMode = !webgl && resolved === '3d' ? 'single' : resolved;
+  useEffect(() => {
+    if (useReaderStore.getState().view !== view) setStore({ view });
+  }, [view, setStore]);
+
+  // Single page vs spread follows the view and the real viewport (resize, rotation, fullscreen).
   const aspect = session?.aspect ?? 0.667;
   useEffect(() => {
-    const layout = decideLayout(layoutPref, vp.width, vp.height, aspect);
+    const layout = view === 'single' || view === 'scroll' ? 'single' : view === 'double' ? 'double' : decideLayout(layoutPref, vp.width, vp.height, aspect);
     const s = useReaderStore.getState();
     if (layout === s.layout) return;
     if (layout === 'single') {
@@ -69,7 +86,7 @@ export function ReaderPage({ bookId }: { bookId: string }) {
       const { left } = spreadPages(s.position, s.pageCount);
       setStore({ layout, focus: left !== null ? 'left' : 'right' });
     } else setStore({ layout });
-  }, [layoutPref, vp.width, vp.height, aspect, setStore]);
+  }, [layoutPref, vp.width, vp.height, aspect, setStore, view]);
 
   const setChrome = useCallback((v: boolean) => setStore({ chromeVisible: v }), [setStore]);
   useAutoHide((autoHide || fs.immersive) && isOpen && !overlay, setChrome);
@@ -95,6 +112,14 @@ export function ReaderPage({ bookId }: { bookId: string }) {
         e.preventDefault();
         if (e.shiftKey) useSearchStore.getState().prev();
         else useSearchStore.getState().next();
+        return;
+      }
+      // Ctrl/⌘ +, −, 0 zoom the conventional viewers instead of the whole browser page.
+      if ((e.ctrlKey || e.metaKey) && s.view !== '3d' && ['=', '+', '-', '0'].includes(e.key)) {
+        e.preventDefault();
+        const st = useSettingsStore.getState();
+        if (e.key === '0') st.update({ zoomMode: 'page' });
+        else st.update({ zoomMode: 'custom', zoom: Math.min(4, Math.max(0.25, (st.zoomMode === 'custom' ? st.zoom : 1) * (e.key === '-' ? 1 / 1.2 : 1.2))) });
         return;
       }
       if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
@@ -180,6 +205,12 @@ export function ReaderPage({ bookId }: { bookId: string }) {
           rm.set({ mode: order[(order.indexOf(rm.mode) + 1) % order.length] });
           break;
         }
+        case '1':
+        case '2':
+        case '3':
+        case '4':
+          useSettingsStore.getState().update({ view: (['3d', 'single', 'double', 'scroll'] as const)[Number(e.key) - 1] });
+          break;
         case 'v':
         case 'V': {
           const st = useSettingsStore.getState();
@@ -209,17 +240,47 @@ export function ReaderPage({ bookId }: { bookId: string }) {
 
   // Toolbars are overlays; reserve a little vertical room so the book isn't hidden under them.
   const chrome = fs.immersive ? 0.04 : Math.min(0.22, 112 / Math.max(320, vp.height));
+
+  // Page source for the conventional viewers (shares the open document; nothing reloads).
+  const format = (useReaderStore((s) => s.format) || 'pdf') as BookFormat;
+  const zoomModeNow = useSettingsStore((s) => s.zoomMode);
+  const typographyKey = JSON.stringify(useSettingsStore((s) => s.typography));
+  const source = useMemo<PageSource | null>(
+    () => (session ? { key: `${bookId}|${session.pageCount}|${typographyKey}`, bookAspect: session.aspect, render: renderPage, getText: getPageText, getLinks: getPageLinks } : null),
+    [session, bookId, typographyKey, renderPage, getPageText, getPageLinks],
+  );
+  const aspects = usePageAspects(pageCount, session?.aspect ?? 0.7, format === 'pdf' ? getPageAspectAt : undefined);
+  const currentPage = useReaderStore(selectCurrentPage);
+  // Toolbars overlay the page; keep the page clear of them when they're visible.
+  const insetTop = fs.immersive ? 8 : 64;
+  const insetBottom = fs.immersive ? 8 : 76;
+  // The zoom bar shows the effective scale relative to actual size in fit modes.
+  const fitScale = useMemo(() => {
+    if (!session) return 1;
+    const fa = frameAspectFor(format, aspects[currentPage] ?? session.aspect, session.aspect);
+    const isA4 = format === 'pdf';
+    const actual = isA4 ? (fa > 1 ? 1123 : 794) : 600;
+    const availW = vp.width - 32;
+    const availH = vp.height - insetTop - insetBottom - 24;
+    const cols = view === 'double' ? 2 : 1;
+    const zm = zoomModeNow;
+    const w = zm === 'width' ? (availW - 10 * (cols - 1)) / cols : zm === 'actual' ? actual : Math.min((availW - 10 * (cols - 1)) / cols, availH * fa);
+    return w / actual;
+  }, [session, format, aspects, currentPage, vp.width, vp.height, insetTop, insetBottom, view, zoomModeNow]);
   const hidden = !chromeVisible;
 
   return (
     <div className="reader-root" data-theme={theme} data-reading-mode={readingMode} data-testid="reader">
-      {session && webgl && (
+      {session && view === '3d' && (
         <Suspense fallback={null}>
           <BookScene session={session} chrome={chrome} />
         </Suspense>
       )}
-      {session && !webgl && <FlatReader renderPage={renderPage} aspect={session.aspect} />}
-      <TopBar hidden={hidden} onBack={back} fullscreen={fs} />
+      {session && source && (view === 'single' || view === 'double') && <PagedViewer src={source} format={format} aspects={aspects} columns={view === 'double' ? 2 : 1} insetTop={insetTop} insetBottom={insetBottom} />}
+      {session && source && view === 'scroll' && <ScrollViewer src={source} format={format} aspects={aspects} insetTop={insetTop} insetBottom={insetBottom} />}
+      {view !== 'scroll' && <EdgeNav hidden={hidden} coarse={vp.coarsePointer} />}
+      {view !== '3d' && <ZoomBar hidden={hidden} currentScale={fitScale} />}
+      <TopBar hidden={hidden} onBack={back} fullscreen={fs} viewButton={<ViewModeButton />} />
       <BottomBar hidden={hidden} onToggleBookmark={() => void toggleBookmark()} />
       <ContentsPanel onRemoveBookmark={(id) => void removeBookmark(id)} />
       <SettingsPanel reflowable={reflowable} />

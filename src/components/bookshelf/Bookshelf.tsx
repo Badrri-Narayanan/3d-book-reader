@@ -12,6 +12,7 @@ import { EditBookDialog } from './EditBookDialog';
 import { SAMPLE_BOOK } from '../../services/book/sampleBook';
 import { IndexedDbService } from '../../services/storage/IndexedDbService';
 import { navigate } from '../../app/router';
+import { InstallButton } from '../pwa/PwaUi';
 
 type SortKey = 'recent' | 'title' | 'author' | 'added';
 
@@ -118,7 +119,8 @@ export function Bookshelf() {
               </select>
             </label>
           </div>
-          <div className="ml-auto sm:ml-0">
+          <div className="ml-auto flex gap-2 sm:ml-0">
+            <InstallButton />
             <ImportButton onFiles={onFiles} />
           </div>
         </div>
@@ -171,7 +173,7 @@ export function Bookshelf() {
 
         <footer className="mt-20 border-t border-white/5 pt-6 text-xs text-parchment-200/50">
           <p>
-            Books, progress and bookmarks are stored only in this browser{usage ? ` (${formatBytes(usage.usage)} used)` : ''}. Clearing site data removes them — keep your original files.
+            Imported books are saved on this device and work offline; nothing is uploaded. Books, progress and bookmarks are stored only in this browser{usage ? ` (${formatBytes(usage.usage)} used)` : ''}. Clearing site data removes them — keep your original files.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="rounded-full border border-white/10 px-3 py-2 hover:bg-white/5" onClick={() => setClearing('reading')}>

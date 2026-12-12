@@ -230,7 +230,8 @@ export function CameraController({ dims, theme, layout, focus, open, chrome, red
       screenSpacePanning
       onEnd={onEnd}
       onChange={onChange}
-      touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
+      // One finger belongs to page turning (PageInteraction); two fingers pinch-zoom and rotate.
+      touches={{ ONE: -1 as unknown as THREE.TOUCH, TWO: THREE.TOUCH.DOLLY_ROTATE }}
     />
   );
 }

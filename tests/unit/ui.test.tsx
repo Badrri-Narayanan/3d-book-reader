@@ -39,7 +39,7 @@ describe('Reader controls', () => {
   it('offers accessible page navigation that calls the navigator', () => {
     const next = vi.fn();
     const prev = vi.fn();
-    useReaderStore.setState({ pageCount: 10, position: 2, isOpen: true, layout: 'double', nav: { next, prev, goToPage: vi.fn(), open: vi.fn(), close: vi.fn() } });
+    useReaderStore.setState({ pageCount: 10, position: 2, isOpen: true, layout: 'double', nav: { next, prev, goToPage: vi.fn(), syncTo: vi.fn(), open: vi.fn(), close: vi.fn() } });
     render(<BottomBar hidden={false} onToggleBookmark={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     fireEvent.click(screen.getByRole('button', { name: 'Previous page' }));

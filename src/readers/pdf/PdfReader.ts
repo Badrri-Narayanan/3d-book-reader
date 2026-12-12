@@ -3,7 +3,7 @@ import type { PDFDocumentProxy, PDFDocumentLoadingTask } from 'pdfjs-dist';
 // `?url` makes Vite emit the worker as a hashed asset and return a base-relative URL,
 // so it resolves correctly under a GitHub Pages repository subpath.
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import type { BookReaderAdapter, OpenOptions, PageText, RenderTarget, TextSpan } from '../interfaces/BookReaderAdapter';
+import type { BookReaderAdapter, OpenOptions, PageLink, PageText, RenderTarget, TextSpan } from '../interfaces/BookReaderAdapter';
 import { DocumentError } from '../interfaces/BookReaderAdapter';
 import type { DocumentMetadata, ReadingLocation, TocEntry } from '../../types/book';
 import { clampAspect, cleanMetaString } from '../common/DocumentMetadata';
@@ -149,6 +149,50 @@ export class PdfReader implements BookReaderAdapter {
 
   getLanguage(): string | undefined {
     return this.language;
+  }
+
+  private aspects = new Map<number, number>();
+
+  async getPageAspectAt(index: number): Promise<number> {
+    const hit = this.aspects.get(index);
+    if (hit) return hit;
+    if (!this.doc) return this.aspect;
+    const vp = (await this.doc.getPage(index + 1)).getViewport({ scale: 1 });
+    const a = vp.width / vp.height;
+    this.aspects.set(index, a);
+    return a;
+  }
+
+  /** Link annotations: external URLs and internal destinations resolved to page indices. */
+  async getPageLinks(index: number): Promise<PageLink[]> {
+    const doc = this.doc;
+    if (!doc) return [];
+    const page = await doc.getPage(index + 1);
+    const vp = page.getViewport({ scale: 1 });
+    const annots = (await page.getAnnotations().catch(() => [])) as { subtype?: string; rect?: number[]; url?: string; unsafeUrl?: string; dest?: unknown }[];
+    const out: PageLink[] = [];
+    for (const a of annots) {
+      if (a.subtype !== 'Link' || !a.rect) continue;
+      const [x1, y1] = vp.convertToViewportPoint(a.rect[0], a.rect[1]) as number[];
+      const [x2, y2] = vp.convertToViewportPoint(a.rect[2], a.rect[3]) as number[];
+      const rect: PageLink['rect'] = [Math.min(x1, x2) / vp.width, Math.min(y1, y2) / vp.height, Math.abs(x2 - x1) / vp.width, Math.abs(y2 - y1) / vp.height];
+      const url = a.url ?? a.unsafeUrl;
+      if (url && /^(https?:|mailto:)/i.test(url)) {
+        out.push({ rect, url });
+        continue;
+      }
+      if (a.dest) {
+        try {
+          const dest = typeof a.dest === 'string' ? await doc.getDestination(a.dest) : (a.dest as unknown[]);
+          const ref = Array.isArray(dest) ? dest[0] : null;
+          const pageIndex = typeof ref === 'number' ? ref : ref ? await doc.getPageIndex(ref as Parameters<PDFDocumentProxy['getPageIndex']>[0]) : -1;
+          if (pageIndex >= 0) out.push({ rect, pageIndex });
+        } catch {
+          /* unresolvable destination */
+        }
+      }
+    }
+    return out;
   }
 
   getToc(): TocEntry[] {

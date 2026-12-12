@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { IconBack, IconCollapse, IconExpand, IconLandscape, IconMore, IconSearch, IconSettings, IconSpeaker, IconMoon } from '../common/Icons';
 import { IconButton } from '../common/IconButton';
 import { selectCurrentPage, spreadPages, useReaderStore } from '../../store/readerStore';
@@ -7,9 +8,11 @@ interface Props {
   hidden: boolean;
   onBack: () => void;
   fullscreen: { immersive: boolean; toggle: () => void; supported: boolean };
+  /** View-mode switcher (3D, single, two pages, continuous). */
+  viewButton?: ReactNode;
 }
 
-export function TopBar({ hidden, onBack, fullscreen }: Props) {
+export function TopBar({ hidden, onBack, fullscreen, viewButton }: Props) {
   const title = useReaderStore((s) => s.title);
   const pageCount = useReaderStore((s) => s.pageCount);
   const current = useReaderStore(selectCurrentPage);
@@ -34,6 +37,7 @@ export function TopBar({ hidden, onBack, fullscreen }: Props) {
             {pageCount ? `Page ${label} of ${pageCount}` : 'Loading…'}
           </p>
         </button>
+        {viewButton}
         <IconButton label="Search (Ctrl+F)" active={overlay === 'search'} onClick={() => toggle('search')} data-testid="search-button">
           <IconSearch />
         </IconButton>

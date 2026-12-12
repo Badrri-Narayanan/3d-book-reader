@@ -4,6 +4,7 @@ import { Bookshelf } from '../components/bookshelf/Bookshelf';
 import { useBookStore } from '../store/bookStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { detectQuality, probeDevice } from '../utils/quality';
+import { OfflineIndicator, UpdateToast } from '../components/pwa/PwaUi';
 
 // The reader (three.js, pdf.js, epub.js) loads on demand; the bookshelf stays light.
 const ReaderPage = lazy(() => import('../components/layout/ReaderPage').then((m) => ({ default: m.ReaderPage })));
@@ -23,11 +24,17 @@ export function App() {
     if (route.name === 'library') void load();
   }, [route.name, load]);
 
-  return route.name === 'read' ? (
-    <Suspense fallback={<div className="grid h-[100dvh] place-items-center text-sm opacity-60">Opening reader…</div>}>
-      <ReaderPage key={route.bookId} bookId={route.bookId} />
-    </Suspense>
-  ) : (
-    <Bookshelf />
+  return (
+    <>
+      {route.name === 'read' ? (
+        <Suspense fallback={<div className="grid h-[100dvh] place-items-center text-sm opacity-60">Opening reader…</div>}>
+          <ReaderPage key={route.bookId} bookId={route.bookId} />
+        </Suspense>
+      ) : (
+        <Bookshelf />
+      )}
+      <OfflineIndicator />
+      <UpdateToast />
+    </>
   );
 }

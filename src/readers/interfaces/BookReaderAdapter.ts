@@ -30,6 +30,13 @@ export interface PageText {
   spans: TextSpan[];
 }
 
+/** A hyperlink on a page, in page-local normalised coordinates (0..1 of the page itself). */
+export interface PageLink {
+  rect: [x: number, y: number, w: number, h: number];
+  url?: string;
+  pageIndex?: number;
+}
+
 /**
  * The single contract between document formats and the 3D book engine.
  * The engine only ever asks "how many pages, what shape, give me page N as pixels".
@@ -57,6 +64,10 @@ export interface BookReaderAdapter {
    */
   getPageText?(index: number): Promise<PageText>;
   getLanguage?(): string | undefined;
+  /** Width / height of an individual page (PDF pages can differ); defaults to getPageAspect(). */
+  getPageAspectAt?(index: number): Promise<number>;
+  /** Hyperlinks on a page (PDF link annotations). */
+  getPageLinks?(index: number): Promise<PageLink[]>;
   destroy(): void;
 }
 

@@ -17,11 +17,17 @@ function pdf({ title, author, pages, outline = [] }) {
   const font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
   const fontB = add('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold >>');
   const pageIds = [];
+  const contents = [];
   for (const p of pages) {
     const stream = p.content;
-    const content = add(`<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`);
-    pageIds.push(add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${p.w} ${p.h}] /Contents ${content} 0 R /Resources << /Font << /F1 ${font} 0 R /F2 ${fontB} 0 R >> >> >>`));
+    contents.push(add(`<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`));
+    pageIds.push(add(null));
   }
+  // Second pass: page dictionaries (link annotations may point at other pages).
+  pages.forEach((p, i) => {
+    const annots = (p.links ?? []).map((l) => add(`<< /Type /Annot /Subtype /Link /Rect [${l.rect.join(' ')}] /Border [0 0 0] ${l.url ? `/A << /S /URI /URI (${l.url}) >>` : `/Dest [${pageIds[l.page]} 0 R /Fit]`} >>`));
+    objs[pageIds[i] - 1] = `<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${p.w} ${p.h}] /Contents ${contents[i]} 0 R /Resources << /Font << /F1 ${font} 0 R /F2 ${fontB} 0 R >> >>${annots.length ? ` /Annots [${annots.map((a) => `${a} 0 R`).join(' ')}]` : ''} >>`;
+  });
   let outlinesRef = '';
   if (outline.length) {
     const outlines = add(null);
@@ -81,7 +87,14 @@ writeFileSync(
   pdf({
     title: 'Fixture Small PDF',
     author: 'Bookscape Tests',
-    pages: [textPage(...A4, 1, 'Chapter One'), textPage(...A4, 2, 'Continued'), diagramPage(...A4, 3), { ...textPage(842, 595, 4, 'A landscape page') }, textPage(...A4, 5, 'Chapter Two'), textPage(...A4, 6, 'The End')],
+    pages: [
+      { ...textPage(...A4, 1, 'Chapter One'), links: [{ rect: [60, 40, 260, 60], url: 'https://example.com/bookscape' }, { rect: [300, 40, 500, 60], page: 2 }] },
+      { ...textPage(612, 792, 2, 'A US Letter page') },
+      diagramPage(...A4, 3),
+      { ...textPage(842, 595, 4, 'A landscape page') },
+      textPage(...A4, 5, 'Chapter Two'),
+      { ...textPage(400, 400, 6, 'A square page') },
+    ],
     outline: [{ title: 'Chapter One', page: 0 }, { title: 'Figures', page: 2 }, { title: 'Chapter Two', page: 4 }],
   }),
 );
