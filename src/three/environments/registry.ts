@@ -89,6 +89,14 @@ export const ENVIRONMENTS: EnvironmentDef[] = [
     preview: 'radial-gradient(circle at 70% 20%,#fff 0 1px,transparent 2px),radial-gradient(circle at 30% 35%,#fff 0 1px,transparent 2px),linear-gradient(180deg,#03050d,#141b33 70%,#0d140e)',
   },
 
+  {
+    id: 'tropical-island', name: 'Tropical Island', category: 'Nature & Outdoors', blurb: 'Palm shade, a turquoise lagoon and gentle surf.', times: ALL, defaultTime: 'day',
+    palette: (t) => pal(t, { skyHorizon: t === 'day' ? '#d6f0f4' : BASE[t].skyHorizon, fill: { sky: t === 'day' ? '#e6fbff' : BASE[t].fill.sky, ground: '#9a8a62', intensity: 0.85 }, fog: [t === 'night' ? '#081224' : t === 'sunset' ? '#f0a880' : t === 'evening' ? '#3a3a62' : '#cdeef2', 22, 70] }),
+    ground: 'sand', groundColor: '#fff4dc', surface: 'blanket', props: ['lagoon', 'palms'], particles: (t) => (t === 'night' ? ['fireflies'] : []),
+    sounds: [{ id: 'ocean', volume: 0.6 }, { id: 'breeze', volume: 0.45 }, { id: 'birds', volume: 0.3 }, { id: 'seagulls', volume: 0.2 }], animated: true,
+    preview: 'radial-gradient(40% 30% at 18% 40%,#2f7a3a 0 40%,transparent 41%),linear-gradient(180deg,#7cc6ea 0%,#d6f0f4 42%,#2fc4c0 44%,#1a8aa0 62%,#f3dfb0 64%)',
+  },
+
   // ---------------------------------------------------------------- Indoor & Cozy
   {
     id: 'reading-room', name: 'Reading Room', category: 'Indoor & Cozy', blurb: 'A warm lamp, a soft rug and a quiet room.', times: ['day', 'evening', 'night'], defaultTime: 'evening',
@@ -105,7 +113,7 @@ export const ENVIRONMENTS: EnvironmentDef[] = [
   {
     id: 'modern-library', name: 'Modern Library', category: 'Indoor & Cozy', blurb: 'Pale oak, white shelves and soft daylight.', times: ['day', 'evening'], defaultTime: 'day',
     palette: (t) => indoor(t, { skyTop: '#d9dde2', skyHorizon: '#eef0f2', skyBottom: '#c9ccd0', key: { color: '#ffffff', intensity: t === 'day' ? 2.2 : 1.4, dir: [-1.5, 5, 2] }, fill: { sky: '#ffffff', ground: '#b9b2a8', intensity: 0.9 }, fog: ['#e4e6e8', 18, 48], practical: 0.4 }),
-    ground: 'tile', groundColor: '#cfcac2', surface: 'white', props: ['room', 'shelves-modern', 'plants'], particles: () => [],
+    ground: 'tile', groundColor: '#cfcac2', surface: 'white', wall: '#ece8e1', props: ['room', 'shelves-modern', 'plants'], particles: () => [],
     sounds: [{ id: 'library', volume: 0.5 }, { id: 'music-pad', volume: 0.25 }], animated: false,
     preview: 'repeating-linear-gradient(90deg,#f4f2ee 0 18px,#d6cfc4 18px 20px),linear-gradient(#e9e6e1,#e9e6e1)',
   },
@@ -119,16 +127,24 @@ export const ENVIRONMENTS: EnvironmentDef[] = [
   {
     id: 'coffee-shop', name: 'Coffee Shop', category: 'Indoor & Cozy', blurb: 'Murmured conversation, cups and an espresso machine.', times: ['day', 'evening'], defaultTime: 'day',
     palette: (t) => indoor(t, { key: { color: '#ffe0b8', intensity: t === 'day' ? 2 : 1.2, dir: [2, 4, 2] }, practical: 0.8 }),
-    ground: 'tile', groundColor: '#8a6a52', surface: 'oak', props: ['room', 'cafe', 'mug', 'plants', 'window-day'], particles: () => ['dust'],
+    ground: 'tile', groundColor: '#8a6a52', surface: 'oak', wall: '#5a3f2e', props: ['room', 'cafe', 'mug', 'plants', 'window-day'], particles: () => ['dust'],
     sounds: [{ id: 'cafe', volume: 0.7 }, { id: 'cups', volume: 0.5 }, { id: 'coffee-machine', volume: 0.45 }], animated: true,
     preview: 'radial-gradient(30% 30% at 70% 25%,#ffd08a88,transparent),linear-gradient(180deg,#4a3324,#8a6a52 70%,#2a1a10)',
   },
   {
     id: 'rainy-cafe', name: 'Rainy Café', category: 'Indoor & Cozy', blurb: 'A warm café while rain falls outside.', times: ['day', 'evening', 'night'], defaultTime: 'evening',
     palette: (t) => indoor(t, { key: { color: '#c3d0ea', intensity: 0.9, dir: [0, 3.5, -3] }, practical: 1 }),
-    ground: 'tile', groundColor: '#6e5644', surface: 'oak', props: ['room', 'cafe', 'window-rain', 'mug'], particles: () => [],
+    ground: 'tile', groundColor: '#6e5644', surface: 'oak', wall: '#5a3f2e', props: ['room', 'cafe', 'window-rain', 'mug'], particles: () => [],
     sounds: [{ id: 'rain-window', volume: 0.7 }, { id: 'cafe', volume: 0.45 }, { id: 'cups', volume: 0.35 }], animated: true,
     preview: 'linear-gradient(180deg,#34405a,#56657e 45%,#5a3c28 46%,#2a1a10)',
+  },
+
+  {
+    id: 'office', name: 'City Office', category: 'Indoor & Cozy', blurb: 'A desk by a skyline window, after everyone has gone home.', times: ALL, defaultTime: 'evening',
+    palette: (t) => indoor(t, { skyTop: '#1c2026', skyHorizon: '#2a2f36', skyBottom: '#121417', key: { color: t === 'day' ? '#f4f8ff' : '#dfe6f2', intensity: t === 'day' ? 2 : 1.1, dir: [1, 4, -3] }, fill: { sky: '#e6eefa', ground: '#3a3e44', intensity: t === 'day' ? 0.8 : 0.5 }, fog: ['#1a1d22', 16, 44], practical: t === 'day' ? 0.4 : 1 }),
+    ground: 'carpet', groundColor: '#5a626c', surface: 'white', wall: '#c9ccd0', props: ['room', 'office', 'mug', 'plants'], particles: () => [],
+    sounds: [{ id: 'room', volume: 0.55 }, { id: 'cafe', volume: 0.15 }, { id: 'clock', volume: 0.25 }], animated: false,
+    preview: 'repeating-linear-gradient(90deg,transparent 0 22px,#3a404a 22px 25px),linear-gradient(180deg,#141b3a 0%,#2b3150 40%,#0c0f18 41%,#0c0f18 58%,#5a626c 59%)',
   },
 
   // ---------------------------------------------------------------- Fantasy & Creative
@@ -159,6 +175,13 @@ export const ENVIRONMENTS: EnvironmentDef[] = [
     ground: 'zen', surface: 'slab', props: ['zen'], particles: (t) => (t === 'day' ? ['petals'] : ['fireflies']),
     sounds: [{ id: 'fountain', volume: 0.55 }, { id: 'bamboo', volume: 0.4 }, { id: 'breeze', volume: 0.35 }, { id: 'chimes', volume: 0.2 }], animated: true,
     preview: 'repeating-radial-gradient(circle at 70% 60%,#e9e2d0 0 4px,#d8cfb8 4px 7px),linear-gradient(#e9e2d0,#e9e2d0)',
+  },
+  {
+    id: 'nuclear-bunker', name: 'Nuclear Bunker', category: 'Fantasy & Creative', blurb: 'Concrete walls, a humming vent and one flickering bulb, deep underground.', times: ['night'], defaultTime: 'night',
+    palette: (t) => indoor(t, { skyTop: '#0b0c0a', skyHorizon: '#161713', skyBottom: '#080907', key: { color: '#ffe2a0', intensity: 0.7, dir: [0, 5, 0.5] }, fill: { sky: '#c9c08a', ground: '#1a1a16', intensity: 0.55 }, ambient: 0.22, fog: ['#0c0d0a', 12, 34], practical: 1.1 }),
+    ground: 'metal', groundColor: '#6a6e66', surface: 'metal', props: ['bunker'], particles: () => ['dust'],
+    sounds: [{ id: 'space', volume: 0.5 }, { id: 'wind', volume: 0.15 }, { id: 'clock', volume: 0.2 }], animated: true,
+    preview: 'radial-gradient(22% 30% at 30% 55%,#5a5e58 0 60%,#2a2c28 61% 75%,transparent 76%),repeating-linear-gradient(135deg,#e8b818 0 8px,#141410 8px 16px) 0 88%/100% 10px no-repeat,linear-gradient(180deg,#3a3a34,#1a1a16)',
   },
 ];
 

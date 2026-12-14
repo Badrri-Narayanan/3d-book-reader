@@ -7,7 +7,8 @@ export type SurfaceKind = 'none' | 'oak' | 'walnut' | 'white' | 'blanket' | 'sla
 export type ParticleKind = 'rain' | 'snow' | 'fireflies' | 'dust' | 'magic' | 'leaves' | 'embers' | 'petals';
 export type PropKind =
   | 'room' | 'shelves-traditional' | 'shelves-modern' | 'shelves-magic' | 'window-rain' | 'window-snow' | 'window-night' | 'window-day'
-  | 'fireplace' | 'candles' | 'lamp' | 'forest' | 'mountains' | 'ocean' | 'lake' | 'cafe' | 'gothic' | 'station' | 'zen' | 'mug' | 'plants' | 'clock' | 'cabin';
+  | 'fireplace' | 'candles' | 'lamp' | 'forest' | 'mountains' | 'ocean' | 'lake' | 'cafe' | 'gothic' | 'station' | 'zen' | 'mug' | 'plants' | 'clock' | 'cabin'
+  | 'office' | 'palms' | 'lagoon' | 'bunker';
 
 export interface Palette {
   skyTop: string;
@@ -37,6 +38,8 @@ export interface EnvironmentDef {
   ground: GroundKind;
   groundColor?: string;
   surface: SurfaceKind;
+  /** Wall colour for scenes built on the plain 'room' walls. */
+  wall?: string;
   props: PropKind[];
   particles: (t: TimeOfDay) => ParticleKind[];
   /** Default soundscape; users can remix it. */

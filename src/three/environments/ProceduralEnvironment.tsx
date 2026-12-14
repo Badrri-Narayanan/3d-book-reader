@@ -83,8 +83,8 @@ export function ProceduralEnvironment({ env, time, quality, brightness, animatio
   }, [quality.shadowMapSize, invalidate]);
 
   const ctx = useMemo(
-    () => ({ time, animate, practical: palette.practical * light, shadows: quality.shadows, horizon: palette.skyHorizon, wall: env.id === 'modern-library' ? '#ece8e1' : env.id === 'coffee-shop' || env.id === 'rainy-cafe' ? '#5a3f2e' : '#4a3a30' }),
-    [time, animate, palette.practical, palette.skyHorizon, light, quality.shadows, env.id],
+    () => ({ time, animate, practical: palette.practical * light, shadows: quality.shadows, horizon: palette.skyHorizon, wall: env.wall ?? '#4a3a30' }),
+    [time, animate, palette.practical, palette.skyHorizon, light, quality.shadows, env.wall],
   );
 
   const keyDir = new THREE.Vector3(...palette.key.dir).normalize().multiplyScalar(6);
