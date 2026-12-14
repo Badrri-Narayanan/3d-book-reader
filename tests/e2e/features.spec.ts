@@ -134,7 +134,7 @@ test.describe('environments and sound', () => {
     await page.getByTestId('environment-button').click();
     const cards = page.locator('[data-testid^="env-"]').filter({ hasNot: page.locator('input') });
     const ids = await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')).filter((x) => x && !['env-animations'].includes(x)));
-    expect(ids.length).toBe(19);
+    expect(ids.length).toBe(22);
     for (const id of ids) {
       await page.getByTestId(id!).dblclick();
       await page.waitForTimeout(250);
