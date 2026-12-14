@@ -9,8 +9,7 @@ import type { BookSession } from '../book/BookSession';
 import { Lighting } from './Lighting';
 import { SceneEnvironment } from './Environment';
 import { ProceduralEnvironment } from '../environments/ProceduralEnvironment';
-import { useEnvironmentStore } from '../../store/environmentStore';
-import { envOrDefault } from '../environments/registry';
+import { useActiveEnvironment, useEnvironmentStore } from '../../store/environmentStore';
 import { useReadingModeStore } from '../../store/readingModeStore';
 import { READING_MODES } from '../themes/readingModes';
 import { StylizedTheme } from '../themes/StylizedTheme';
@@ -74,16 +73,10 @@ function useZoomResolution(session: BookSession, base: number) {
 export function BookScene({ session, chrome }: Props) {
   const themeId = useThemeStore((s) => s.theme);
   // Environment (a gallery preview temporarily overrides the applied one).
-  const previewId = useEnvironmentStore((s) => s.previewId);
-  const envId = useEnvironmentStore((s) => s.envId);
-  const storedTime = useEnvironmentStore((s) => s.time);
-  const previewTime = useEnvironmentStore((s) => s.previewTime);
+  const { env, time: envTimeOfDay } = useActiveEnvironment();
   const envBrightness = useEnvironmentStore((s) => s.brightness);
   const envAnimations = useEnvironmentStore((s) => s.animations);
   const envMinimal = useEnvironmentStore((s) => s.minimal);
-  const env = envOrDefault(previewId ?? envId);
-  const wantedTime = previewId ? previewTime ?? env.defaultTime : storedTime;
-  const envTimeOfDay = env.times.includes(wantedTime) ? wantedTime : env.defaultTime;
   const sceneDim = READING_MODES[useReadingModeStore((s) => s.mode)].sceneLight;
   const theme = THEMES[themeId];
   const qualityLevel = useSettingsStore(effectiveQuality);
@@ -160,7 +153,7 @@ export function BookScene({ session, chrome }: Props) {
             <SceneEnvironment theme={theme} kind={env.legacy} quality={quality} footprint={[extent.width, extent.depth]} />
           </>
         ) : (
-          <ProceduralEnvironment env={env} time={envTimeOfDay} quality={quality} brightness={envBrightness} animations={envAnimations} minimal={envMinimal || quality.level === 'performance'} dim={sceneDim} />
+          <ProceduralEnvironment env={env} time={envTimeOfDay} quality={quality} brightness={envBrightness} animations={envAnimations} minimal={envMinimal || quality.level === 'performance'} dim={sceneDim} fade={!reducedMotion} />
         )}
         <Book session={session} dims={dims} theme={theme} quality={quality} rtl={rtl} pose={viewpoint.pose} />
         <CameraController dims={dims} theme={theme} layout={layout} focus={screenFocus} open={isOpen} chrome={chrome} reducedMotion={reducedMotion} controlsRef={controlsRef} onZoomFactor={onZoomFactor} viewpoint={viewpoint} />

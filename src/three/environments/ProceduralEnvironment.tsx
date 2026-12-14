@@ -9,6 +9,7 @@ import { Ground } from './Ground';
 import { Props } from './Props';
 import { Particles } from './Particles';
 import { envTime } from './shared';
+import { useBlendedPalette } from './paletteBlend';
 
 interface Props {
   env: EnvironmentDef;
@@ -19,6 +20,8 @@ interface Props {
   minimal: boolean;
   /** Reading-mode dimming (dark modes lower the surroundings). */
   dim: number;
+  /** Crossfade sky and light when the time of day changes (off for reduced motion). */
+  fade?: boolean;
 }
 
 /** Continuous frames only while something in the scene actually moves (capped at 30 fps). */
@@ -36,8 +39,10 @@ function AnimationTicker({ active }: { active: boolean }) {
   return null;
 }
 
-export function ProceduralEnvironment({ env, time, quality, brightness, animations, minimal, dim }: Props) {
-  const palette = useMemo(() => env.palette(time), [env, time]);
+export function ProceduralEnvironment({ env, time, quality, brightness, animations, minimal, dim, fade = false }: Props) {
+  const target = useMemo(() => env.palette(time), [env, time]);
+  // Sky and lights ease between times of day; materials and props switch with the target.
+  const palette = useBlendedPalette(target, { fade, scope: env.id });
   const scene = useThree((s) => s.scene);
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
@@ -83,8 +88,8 @@ export function ProceduralEnvironment({ env, time, quality, brightness, animatio
   }, [quality.shadowMapSize, invalidate]);
 
   const ctx = useMemo(
-    () => ({ time, animate, practical: palette.practical * light, shadows: quality.shadows, horizon: palette.skyHorizon, wall: env.wall ?? '#4a3a30' }),
-    [time, animate, palette.practical, palette.skyHorizon, light, quality.shadows, env.wall],
+    () => ({ time, animate, practical: palette.practical * light, shadows: quality.shadows, horizon: target.skyHorizon, wall: env.wall ?? '#4a3a30' }),
+    [time, animate, palette.practical, target.skyHorizon, light, quality.shadows, env.wall],
   );
 
   const keyDir = new THREE.Vector3(...palette.key.dir).normalize().multiplyScalar(6);
@@ -98,9 +103,10 @@ export function ProceduralEnvironment({ env, time, quality, brightness, animatio
 
       {quality.environment && !low && (
         <DreiEnvironment key={`${env.id}-${time}`} resolution={64} frames={1}>
-          <Lightformer form="rect" intensity={1.6} color={palette.key.color} position={keyDir.toArray()} scale={[4, 3, 1]} />
-          <Lightformer form="rect" intensity={0.9} color={palette.skyHorizon} position={[0, 2, -6]} scale={[10, 3, 1]} />
-          <Lightformer form="rect" intensity={0.5} color={palette.skyTop} position={[0, 7, 0]} rotation-x={Math.PI / 2} scale={[10, 10, 1]} />
+          {/* Captured once per time of day, so it uses the target palette rather than a frame of the fade. */}
+          <Lightformer form="rect" intensity={1.6} color={target.key.color} position={new THREE.Vector3(...target.key.dir).normalize().multiplyScalar(6).toArray()} scale={[4, 3, 1]} />
+          <Lightformer form="rect" intensity={0.9} color={target.skyHorizon} position={[0, 2, -6]} scale={[10, 3, 1]} />
+          <Lightformer form="rect" intensity={0.5} color={target.skyTop} position={[0, 7, 0]} rotation-x={Math.PI / 2} scale={[10, 10, 1]} />
         </DreiEnvironment>
       )}
 

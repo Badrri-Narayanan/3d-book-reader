@@ -126,6 +126,40 @@ test.describe('environments and sound', () => {
     expect(errors.filter((e) => !/WebGL|GPU stall|swiftshader/i.test(e))).toEqual([]);
   });
 
+  test('Auto follows the local clock, survives a reload and gives way to a manual pick', async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.clock.install({ time: new Date(2026, 11, 14, 23, 0) });
+    await page.goto('./#/read/sample');
+    await waitForOpenBook(page);
+    await wake(page);
+    await page.getByTestId('environment-button').click();
+    await page.getByTestId('env-forest').dblclick();
+    await page.getByTestId('time-auto').click();
+    await expect(page.getByTestId('time-auto')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('environment-current')).toContainText('Forest · Night (auto)');
+
+    // The scene changes at the 05:30 and 07:00 boundaries without any input.
+    await page.clock.runFor(8 * 60 * 60 * 1000 + 5000);
+    await expect(page.getByTestId('environment-current')).toContainText('Forest · Day (auto)');
+
+    // Single-time scenes do not change; switching scene keeps Auto on.
+    await page.getByTestId('env-desk').dblclick();
+    await expect(page.getByTestId('environment-current')).toHaveText('Now: Walnut Desk');
+    await page.getByTestId('env-lakeside').dblclick();
+    await expect(page.getByTestId('environment-current')).toContainText('Lakeside · Day (auto)');
+
+    await page.reload();
+    await waitForOpenBook(page);
+    await wake(page);
+    await page.getByTestId('environment-button').click();
+    await expect(page.getByTestId('environment-current')).toContainText('(auto)');
+
+    await page.getByTestId('time-sunset').click();
+    await expect(page.getByTestId('environment-current')).toContainText('Lakeside · Sunset');
+    await expect(page.getByTestId('environment-current')).not.toContainText('(auto)');
+    expect(errors.filter((e) => !/WebGL|GPU stall|swiftshader/i.test(e))).toEqual([]);
+  });
+
   test('every environment renders without errors', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('./#/read/sample');
