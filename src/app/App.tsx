@@ -5,6 +5,7 @@ import { useBookStore } from '../store/bookStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { detectQuality, probeDevice } from '../utils/quality';
 import { OfflineIndicator, UpdateToast } from '../components/pwa/PwaUi';
+import { useClockTime } from '../hooks/useClockTime';
 
 // The reader (three.js, pdf.js, epub.js) loads on demand; the bookshelf stays light.
 const ReaderPage = lazy(() => import('../components/layout/ReaderPage').then((m) => ({ default: m.ReaderPage })));
@@ -13,6 +14,7 @@ export function App() {
   const route = useRoute();
   const load = useBookStore((s) => s.load);
   const setDetectedQuality = useSettingsStore((s) => s.setDetectedQuality);
+  useClockTime();
 
   useEffect(() => {
     void load();

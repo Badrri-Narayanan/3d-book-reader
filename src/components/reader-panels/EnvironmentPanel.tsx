@@ -3,7 +3,7 @@ import { Panel } from '../common/Panel';
 import { IconButton } from '../common/IconButton';
 import { IconClose, IconMute, IconPause, IconPlay, IconStop, IconVolume } from '../common/Icons';
 import { useReaderStore } from '../../store/readerStore';
-import { useEnvironmentStore } from '../../store/environmentStore';
+import { resolveEnvironment, useActiveEnvironment, useEnvironmentStore } from '../../store/environmentStore';
 import { useAudioStore } from '../../store/audioStore';
 import { useReadingModeStore } from '../../store/readingModeStore';
 import { CATEGORIES, ENVIRONMENTS, envOrDefault } from '../../three/environments/registry';
@@ -112,11 +112,17 @@ function SoundMixer() {
 export function EnvironmentPanel() {
   const open = useReaderStore((s) => s.overlay === 'environment');
   const setOverlay = useReaderStore((s) => s.setOverlay);
-  const { envId, time, brightness, animations, minimal, previewId, previewTime, set, preview, apply } = useEnvironmentStore();
+  const { envId, time, timeMode, clockTime, brightness, animations, minimal, previewId, previewTime, set, preview, apply } = useEnvironmentStore();
   const audio = useAudioStore();
-  const shownId = previewId ?? envId;
-  const shown = envOrDefault(shownId);
-  const shownTime = previewId ? previewTime ?? shown.defaultTime : time;
+  const { env: shown, time: shownTime, auto: shownAuto } = useActiveEnvironment();
+  // The applied scene as it looks now, ignoring any preview.
+  const current = resolveEnvironment({ envId, time, timeMode, clockTime, previewId: null, previewTime: null });
+  const pickTime = (t: TimeOfDay) => (previewId ? useEnvironmentStore.setState({ previewTime: t }) : set({ time: t, timeMode: 'manual' }));
+  // Auto is a reader-wide mode, so choosing it while previewing also applies it to the current scene.
+  const pickAuto = () => {
+    if (previewId) useEnvironmentStore.setState({ previewTime: null });
+    set({ timeMode: 'clock' });
+  };
 
   // Previews also preview their sounds while audio is playing; cancel restores the mix.
   useEffect(() => {
@@ -134,8 +140,8 @@ export function EnvironmentPanel() {
   return (
     <Panel open={open} title="Environment" onClose={close} testId="environment-panel" wide>
       <p className="mb-3 text-xs opacity-70" data-testid="environment-current">
-        Now: <strong>{envOrDefault(envId).name}</strong>
-        {envOrDefault(envId).times.length > 1 ? ` · ${TIME_LABEL[time]}` : ''}
+        Now: <strong>{current.env.name}</strong>
+        {current.env.times.length > 1 ? ` · ${TIME_LABEL[current.time]}${current.auto ? ' (auto)' : ''}` : ''}
       </p>
 
       {previewId && (
@@ -212,14 +218,25 @@ export function EnvironmentPanel() {
         <h3 className="mb-2 text-xs uppercase tracking-wider opacity-60">Look</h3>
         {shown.times.length > 1 && (
           <div role="radiogroup" aria-label="Time of day" className="mb-3 flex rounded-full bg-black/15 p-1 text-xs">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={shownAuto}
+              title="Follow your device's clock"
+              onClick={pickAuto}
+              className={`min-h-9 flex-1 rounded-full ${shownAuto ? 'bg-white/90 text-ink-900' : 'opacity-75'}`}
+              data-testid="time-auto"
+            >
+              Auto
+            </button>
             {shown.times.map((t) => (
               <button
                 key={t}
                 type="button"
                 role="radio"
-                aria-checked={shownTime === t}
-                onClick={() => (previewId ? useEnvironmentStore.setState({ previewTime: t }) : set({ time: t }))}
-                className={`min-h-9 flex-1 rounded-full ${shownTime === t ? 'bg-white/90 text-ink-900' : 'opacity-75'}`}
+                aria-checked={!shownAuto && shownTime === t}
+                onClick={() => pickTime(t)}
+                className={`min-h-9 flex-1 rounded-full ${!shownAuto && shownTime === t ? 'bg-white/90 text-ink-900' : 'opacity-75'}`}
                 data-testid={`time-${t}`}
               >
                 {TIME_LABEL[t]}
