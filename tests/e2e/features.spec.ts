@@ -138,8 +138,10 @@ test.describe('environments and sound', () => {
     await expect(page.getByTestId('time-auto')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('environment-current')).toContainText('Forest · Night (auto)');
 
-    // The scene changes at the 05:30 and 07:00 boundaries without any input.
-    await page.clock.runFor(8 * 60 * 60 * 1000 + 5000);
+    // The scene changes at the next boundary without any input. fastForward jumps the clock
+    // and fires each due timer once, like waking from sleep; runFor would replay 8 hours of
+    // animation frames and time out on slower machines.
+    await page.clock.fastForward('08:00:05');
     await expect(page.getByTestId('environment-current')).toContainText('Forest · Day (auto)');
 
     // Single-time scenes do not change; switching scene keeps Auto on.
