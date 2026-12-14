@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { PropKind, TimeOfDay } from './types';
 import { CM, FLOOR_Y, M, envTime } from './shared';
-import { groundTexture } from './envTextures';
+import { groundTexture, hazardTexture } from './envTextures';
 import { hash01 } from '../../utils/math';
 
 /**
@@ -440,22 +440,20 @@ function Mountains({ ctx }: { ctx: PropContext }) {
   );
 }
 
-function Water({ kind, ctx }: { kind: 'ocean' | 'lake'; ctx: PropContext }) {
+const WATER = {
+  ocean: { deep: '#0f4a6a', shallow: '#2f8fa8', waves: 0.55, segments: 140 },
+  lake: { deep: '#1f4a52', shallow: '#4f8a88', waves: 0.12, segments: 40 },
+  lagoon: { deep: '#0b6f8c', shallow: '#3fd6cc', waves: 0.3, segments: 100 },
+};
+
+function Water({ kind, ctx }: { kind: keyof typeof WATER; ctx: PropContext }) {
   const night = ctx.time === 'night' || ctx.time === 'evening';
   const sunset = ctx.time === 'sunset';
-  const mat = useDisposable(
-    () =>
-      waterMaterial(
-        night ? '#06101f' : kind === 'ocean' ? '#0f4a6a' : '#1f4a52',
-        night ? '#14284a' : kind === 'ocean' ? '#2f8fa8' : '#4f8a88',
-        night ? '#1c2a4a' : sunset ? '#ffb07a' : '#cfe1f2',
-        kind === 'ocean' ? 0.55 : 0.12,
-      ),
-    [kind, night, sunset],
-  );
+  const w = WATER[kind];
+  const mat = useDisposable(() => waterMaterial(night ? '#06101f' : w.deep, night ? '#14284a' : w.shallow, night ? '#1c2a4a' : sunset ? '#ffb07a' : '#cfe1f2', w.waves), [w, night, sunset]);
   return (
     <mesh material={mat} rotation-x={-Math.PI / 2} position={[0, -0.05, -42]}>
-      <planeGeometry args={[120, 72, kind === 'ocean' ? 140 : 40, 80]} />
+      <planeGeometry args={[120, 72, w.segments, 80]} />
     </mesh>
   );
 }
@@ -710,6 +708,369 @@ function Clock(_: { ctx: PropContext }) {
   );
 }
 
+/** A city skyline behind glass: two layers of towers whose windows light up after dark. */
+const skylineMaterial = (time: TimeOfDay) => {
+  const sky = { day: ['#e3eef7', '#8fb8e0'], sunset: ['#ff9b62', '#3a3f7a'], evening: ['#3c3560', '#141b3a'], night: ['#141b33', '#03050d'] }[time];
+  const towers = { day: ['#8a98ab', '#5d6878'], sunset: ['#5a4058', '#2e2436'], evening: ['#1c2036', '#0e111c'], night: ['#10131f', '#07090f'] }[time];
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uHorizon: { value: new THREE.Color(sky[0]) },
+      uTop: { value: new THREE.Color(sky[1]) },
+      uFar: { value: new THREE.Color(towers[0]) },
+      uNear: { value: new THREE.Color(towers[1]) },
+      uLit: { value: { day: 0, sunset: 0.4, evening: 0.85, night: 1 }[time] },
+    },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `
+      uniform vec3 uHorizon, uTop, uFar, uNear; uniform float uLit; varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+      vec3 windows(vec2 uv, float cols, float rows, float seed, vec3 base){
+        vec2 c = floor(uv * vec2(cols, rows)); vec2 f = fract(uv * vec2(cols, rows));
+        float pane = step(0.25, f.x) * step(f.x, 0.75) * step(0.3, f.y) * step(f.y, 0.75);
+        float on = step(1.0 - 0.45 * uLit, h(c + seed));
+        vec3 warm = mix(vec3(1.0, 0.8, 0.5), vec3(0.75, 0.85, 1.0), step(0.7, h(c + seed + 3.1)));
+        return base + pane * (on * warm * uLit * 0.9 + (1.0 - uLit) * vec3(0.12, 0.15, 0.18));
+      }
+      void main(){
+        vec2 uv = vUv;
+        vec3 col = mix(uHorizon, uTop, pow(uv.y, 0.8));
+        float fx = floor(uv.x * 26.0);
+        if (uv.y < 0.25 + h(vec2(fx, 1.0)) * 0.35) col = windows(uv, 26.0 * 9.0, 120.0, 7.0, uFar) * 0.9 + col * 0.1;
+        float nx = floor(uv.x * 11.0 + 0.4);
+        if (uv.y < 0.1 + h(vec2(nx, 9.0)) * 0.3) col = windows(uv, 11.0 * 12.0, 70.0, 19.0, uNear);
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+};
+
+function Office({ ctx }: { ctx: PropContext }) {
+  const glass = useDisposable(() => skylineMaterial(ctx.time), [ctx.time]);
+  const alu = useDisposable(() => std('#3a3f46', 0.4, 0.7), []);
+  const plastic = useDisposable(() => std('#1c1e22', 0.5), []);
+  const cabinet = useDisposable(() => std('#8a9098', 0.45, 0.5), []);
+  const screen = useDisposable(() => std('#0e1420', 0.3, 0, { emissive: '#4a6a9a', emissiveIntensity: ctx.time === 'day' ? 0.3 : 0.5 }), [ctx.time]);
+  const w = 4.6 * M;
+  const h = 1.7 * M;
+  const cy = FLOOR_Y + 1.75 * M;
+  const z = BACK_Z + 0.015 * M;
+  return (
+    <group>
+      {/* Floor-to-ceiling glass along the back wall. */}
+      <mesh material={glass} position={[0.2 * M, cy, z]}>
+        <planeGeometry args={[w, h]} />
+      </mesh>
+      {[cy - h / 2, cy + h / 2].map((y) => (
+        <mesh key={y} material={alu} position={[0.2 * M, y, z + 0.03 * M]}>
+          <boxGeometry args={[w + 0.1 * M, 0.07 * M, 0.08 * M]} />
+        </mesh>
+      ))}
+      {Array.from({ length: 5 }, (_, i) => (
+        <mesh key={i} material={alu} position={[0.2 * M - w / 2 + (i * w) / 4, cy, z + 0.03 * M]}>
+          <boxGeometry args={[0.05 * M, h, 0.07 * M]} />
+        </mesh>
+      ))}
+      {/* Monitor on the desk, angled towards the reader. */}
+      <group position={[0.44 * M, 0, -0.33 * M]} rotation-y={-0.35}>
+        <mesh material={plastic} position={[0, 0.8 * CM, 0]} castShadow={ctx.shadows}>
+          <boxGeometry args={[22 * CM, 1.6 * CM, 16 * CM]} />
+        </mesh>
+        <mesh material={plastic} position={[0, 12 * CM, -2 * CM]}>
+          <boxGeometry args={[4 * CM, 22 * CM, 2 * CM]} />
+        </mesh>
+        <mesh material={plastic} position={[0, 33 * CM, 0]} castShadow={ctx.shadows}>
+          <boxGeometry args={[60 * CM, 36 * CM, 2.4 * CM]} />
+        </mesh>
+        <mesh material={screen} position={[0, 33.5 * CM, 1.25 * CM]}>
+          <planeGeometry args={[57 * CM, 32 * CM]} />
+        </mesh>
+      </group>
+      {/* Filing cabinet against the side wall. */}
+      <group position={[LEFT_X + 0.35 * M, FLOOR_Y, BACK_Z + 0.9 * M]}>
+        <mesh material={cabinet} position={[0, 0.66 * M, 0]} castShadow={ctx.shadows} receiveShadow>
+          <boxGeometry args={[0.5 * M, 1.32 * M, 0.62 * M]} />
+        </mesh>
+        {[0.3, 0.72, 1.12].map((y) => (
+          <mesh key={y} material={alu} position={[0.26 * M, y * M, 0]}>
+            <boxGeometry args={[0.02 * M, 0.03 * M, 0.16 * M]} />
+          </mesh>
+        ))}
+      </group>
+      <PracticalLight position={[0, FLOOR_Y + 2.6 * M, 0.2 * M]} color="#eef3ff" intensity={30 * ctx.practical} distance={7 * M} flicker={0} animate={false} />
+      <PracticalLight position={[0.44 * M, 0.35 * M, 0]} color="#bcd2f0" intensity={3 * ctx.practical} distance={1.6 * M} flicker={0} animate={false} />
+    </group>
+  );
+}
+
+interface Palm {
+  x: number;
+  z: number;
+  y?: number;
+  height: number;
+  /** Direction (radians) the trunk leans towards. */
+  lean: number;
+}
+
+/** Palms, plus a small islet with its own palms far out in the lagoon. */
+function Palms({ ctx }: { ctx: PropContext }) {
+  const night = ctx.time === 'night' || ctx.time === 'evening';
+  const trunkMat = useDisposable(() => std(night ? '#2e241c' : '#8a6a4a', 0.95), [night]);
+  const frondMat = useDisposable(() => std(night ? '#13261a' : '#3d8a3a', 0.75, 0, { flatShading: true, side: THREE.DoubleSide }), [night]);
+  const nutMat = useDisposable(() => std('#4a3018', 0.7), []);
+  const sandMat = useDisposable(() => std(new THREE.Color('#e9d6a8').lerp(new THREE.Color(ctx.horizon), 0.45).getStyle(), 1, 0, { flatShading: true }), [ctx.horizon]);
+  const frondGeo = useDisposable(() => new THREE.SphereGeometry(1, 8, 4).translate(1, 0, 0), []);
+  const palms = useMemo<Palm[]>(
+    () => [
+      { x: -0.95 * M, z: -0.84 * M, height: 3.4 * M, lean: Math.PI + 0.35 },
+      { x: 0.95 * M, z: -0.86 * M, height: 4 * M, lean: -0.3 },
+      { x: -2.3 * M, z: -0.6 * M, height: 5.2 * M, lean: 0.4 },
+      { x: -3.4 * M, z: 0.5 * M, height: 6.4 * M, lean: 0.1 },
+      { x: 2.5 * M, z: -0.7 * M, height: 5.6 * M, lean: Math.PI - 0.5 },
+      { x: 3.6 * M, z: 0.7 * M, height: 6.8 * M, lean: Math.PI - 0.2 },
+      { x: -5.2 * M, z: -0.3 * M, height: 5.8 * M, lean: 0.6 },
+      { x: 5.4 * M, z: -0.2 * M, height: 6 * M, lean: Math.PI - 0.6 },
+      { x: -14.4, y: 0.9, z: -34, height: 2.4, lean: 0.3 },
+      { x: -12.6, y: 1.1, z: -33.5, height: 2.8, lean: Math.PI - 0.4 },
+    ],
+    [],
+  );
+  const { trunks, fronds, nuts } = useMemo(() => {
+    const d = new THREE.Object3D();
+    const up = new THREE.Vector3(0, 1, 0);
+    const trunks: THREE.Matrix4[] = [];
+    const fronds: THREE.Matrix4[] = [];
+    const nuts: THREE.Matrix4[] = [];
+    palms.forEach((p, pi) => {
+      const segs = 8;
+      const r = Math.min(p.height * 0.028, 0.065 * M);
+      const at = (t: number) => new THREE.Vector3(p.x + Math.cos(p.lean) * t * t * p.height * 0.32, (p.y ?? 0) + t * p.height, p.z + Math.sin(p.lean) * t * t * p.height * 0.32);
+      for (let i = 0; i < segs; i++) {
+        const a = at(i / segs);
+        const b = at((i + 1) / segs);
+        const dir = b.clone().sub(a);
+        d.position.copy(a).add(b).multiplyScalar(0.5);
+        d.quaternion.setFromUnitVectors(up, dir.clone().normalize());
+        const taper = 1 - (i / segs) * 0.35;
+        d.scale.set(r * taper, dir.length() * 1.05, r * taper);
+        d.updateMatrix();
+        trunks.push(d.matrix.clone());
+      }
+      const top = at(1);
+      const n = 9;
+      for (let i = 0; i < n; i++) {
+        const len = p.height * (0.24 + hash01(pi * 31 + i) * 0.08);
+        d.position.copy(top);
+        d.rotation.set(0, (i / n) * Math.PI * 2 + hash01(pi + i * 7) * 0.4, -(0.35 + hash01(pi * 3 + i) * 0.45), 'YZX');
+        d.scale.set(len / 2, p.height * 0.006, p.height * 0.045);
+        d.updateMatrix();
+        fronds.push(d.matrix.clone());
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + pi;
+        d.position.set(top.x + Math.cos(a) * r * 1.6, top.y - r * 1.8, top.z + Math.sin(a) * r * 1.6);
+        d.rotation.set(0, 0, 0);
+        d.scale.setScalar(r * 1.3);
+        d.updateMatrix();
+        nuts.push(d.matrix.clone());
+      }
+    });
+    return { trunks, fronds, nuts };
+  }, [palms]);
+  const trunkRef = useRef<THREE.InstancedMesh>(null);
+  const frondRef = useRef<THREE.InstancedMesh>(null);
+  const nutRef = useRef<THREE.InstancedMesh>(null);
+  useEffect(() => {
+    trunks.forEach((m, i) => trunkRef.current?.setMatrixAt(i, m));
+    fronds.forEach((m, i) => frondRef.current?.setMatrixAt(i, m));
+    nuts.forEach((m, i) => nutRef.current?.setMatrixAt(i, m));
+    [trunkRef, frondRef, nutRef].forEach((r) => r.current && (r.current.instanceMatrix.needsUpdate = true));
+  }, [trunks, fronds, nuts]);
+  return (
+    <group>
+      <instancedMesh ref={trunkRef} args={[undefined, undefined, trunks.length]} material={trunkMat} castShadow={ctx.shadows}>
+        <cylinderGeometry args={[0.85, 1, 1, 8]} />
+      </instancedMesh>
+      <instancedMesh ref={frondRef} args={[frondGeo, undefined, fronds.length]} material={frondMat} castShadow={ctx.shadows} />
+      <instancedMesh ref={nutRef} args={[undefined, undefined, nuts.length]} material={nutMat}>
+        <sphereGeometry args={[1, 10, 8]} />
+      </instancedMesh>
+      <mesh material={sandMat} position={[-13.5, -0.4, -34]} scale={[5, 1.4, 2.6]}>
+        <sphereGeometry args={[1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Green phosphor terminal: rows of text, scanlines and a blinking cursor. */
+const terminalMaterial = () =>
+  new THREE.ShaderMaterial({
+    uniforms: { uTime: envTime, uAnimate: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `
+      uniform float uTime, uAnimate; varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(41.3,289.1)))*43758.5453); }
+      void main(){
+        vec2 uv = vUv;
+        float rows = 12.0; float row = floor((1.0 - uv.y) * rows); float fy = fract((1.0 - uv.y) * rows);
+        float last = 9.0;
+        float len = row < last ? 0.25 + h(vec2(row, 3.0)) * 0.6 : 0.18;
+        float ch = floor(uv.x * 34.0);
+        float glyph = step(0.3, h(vec2(ch, row))) * step(uv.x, len) * step(0.08, uv.x) * step(0.25, fy) * step(fy, 0.75) * step(row, last);
+        float cursor = step(abs(row - last), 0.1) * step(len, uv.x) * step(uv.x, len + 0.03) * step(0.2, fy) * step(fy, 0.8) * step(0.5, fract(uTime * uAnimate * 0.9 + 0.25));
+        vec3 col = vec3(0.01, 0.05, 0.025) + vec3(0.2, 0.9, 0.45) * (glyph * 0.7 + cursor * 0.9);
+        col *= 0.82 + 0.18 * sin(uv.y * 420.0);
+        col *= 1.0 - length(uv - 0.5) * 0.6;
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+
+/** Bare bulb in a wire cage that stutters now and then. */
+function BunkerBulb({ ctx, y }: { ctx: PropContext; y: number }) {
+  const bulb = useDisposable(() => std('#fff2c8', 0.3, 0, { emissive: '#ffd27a', emissiveIntensity: 3 }), []);
+  const wire = useDisposable(() => std('#1a1a18', 0.6, 0.6), []);
+  const light = useRef<THREE.PointLight>(null);
+  const intensity = 45 * ctx.practical;
+  useFrame(() => {
+    if (!light.current) return;
+    const t = envTime.value;
+    // Mostly steady, with a short brown-out every few seconds.
+    const dip = ctx.animate && Math.sin(t * 0.9) > 0.96 ? 0.35 + 0.35 * Math.sin(t * 60) : 1;
+    light.current.intensity = intensity * dip;
+    bulb.emissiveIntensity = 3 * dip;
+  });
+  return (
+    <group position={[0, y, -0.1 * M]}>
+      <mesh material={wire} position={[0, (WALL_TOP - y) / 2, 0]}>
+        <cylinderGeometry args={[0.004 * M, 0.004 * M, WALL_TOP - y, 4]} />
+      </mesh>
+      <mesh material={bulb}>
+        <sphereGeometry args={[0.045 * M, 16, 12]} />
+      </mesh>
+      {[0, Math.PI / 3, (2 * Math.PI) / 3].map((r) => (
+        <mesh key={r} material={wire} rotation-y={r}>
+          <torusGeometry args={[0.07 * M, 0.003 * M, 4, 20]} />
+        </mesh>
+      ))}
+      <pointLight ref={light} color="#ffd890" intensity={intensity} distance={10 * M} decay={1.4} />
+    </group>
+  );
+}
+
+function Bunker({ ctx }: { ctx: PropContext }) {
+  const concrete = useDisposable(() => std('#7c7a72', 0.95, 0, { map: groundTexture('snow', 256) }), []);
+  const steel = useDisposable(() => std('#8a908a', 0.55, 0.35, { map: groundTexture('metal', 256) }), []);
+  const dark = useDisposable(() => std('#3a3d38', 0.5, 0.35), []);
+  const pipe = useDisposable(() => std('#4d5a4c', 0.5, 0.6), []);
+  const hazard = useDisposable(() => {
+    const tex = hazardTexture().clone();
+    tex.repeat.set(28, 1);
+    tex.needsUpdate = true;
+    return std('#ffffff', 0.7, 0, { map: tex });
+  }, []);
+  const sign = useDisposable(() => std('#e8b818', 0.6), []);
+  const ink = useDisposable(() => std('#141410', 0.7), []);
+  const casing = useDisposable(() => std('#b8b09a', 0.6), []);
+  const screen = useDisposable(terminalMaterial, []);
+  const alarm = useDisposable(() => std('#ff3a2a', 0.4, 0, { emissive: '#ff2a1a', emissiveIntensity: 1.6 }), []);
+  const crate = useDisposable(() => std('#4a5434', 0.85), []);
+  useEffect(() => void (screen.uniforms.uAnimate.value = ctx.animate ? 1 : 0), [screen, ctx.animate]);
+  useEffect(() => () => hazard.map?.dispose(), [hazard]);
+  const wallH = WALL_TOP - FLOOR_Y;
+  const door = { x: -1.1 * M, y: FLOOR_Y + 1.15 * M, r: 0.95 * M };
+  return (
+    <group>
+      {/* Concrete shell. */}
+      <mesh material={concrete} position={[0, (FLOOR_Y + WALL_TOP) / 2, BACK_Z]} receiveShadow>
+        <planeGeometry args={[8 * M, wallH]} />
+      </mesh>
+      <mesh material={concrete} position={[LEFT_X, (FLOOR_Y + WALL_TOP) / 2, 0]} rotation-y={Math.PI / 2} receiveShadow>
+        <planeGeometry args={[6 * M, wallH]} />
+      </mesh>
+      <mesh material={concrete} position={[0, WALL_TOP, 0]} rotation-x={Math.PI / 2}>
+        <planeGeometry args={[8 * M, 6 * M]} />
+      </mesh>
+      <mesh material={hazard} position={[0, FLOOR_Y + 0.12 * M, BACK_Z + 0.012 * M]}>
+        <planeGeometry args={[8 * M, 0.24 * M]} />
+      </mesh>
+      {/* Vault door with its locking wheel. */}
+      <group position={[door.x, door.y, BACK_Z + 0.1 * M]}>
+        <mesh material={dark} rotation-x={Math.PI / 2}>
+          <cylinderGeometry args={[door.r * 1.12, door.r * 1.12, 0.12 * M, 48]} />
+        </mesh>
+        <mesh material={steel} position-z={0.08 * M} rotation-x={Math.PI / 2} castShadow={ctx.shadows}>
+          <cylinderGeometry args={[door.r, door.r, 0.14 * M, 48]} />
+        </mesh>
+        {[0.62, 0.86].map((k) => (
+          <mesh key={k} material={dark} position-z={0.16 * M}>
+            <torusGeometry args={[door.r * k, 0.02 * M, 8, 48]} />
+          </mesh>
+        ))}
+        <group position-z={0.3 * M}>
+          <mesh material={dark}>
+            <torusGeometry args={[0.32 * M, 0.035 * M, 10, 32]} />
+          </mesh>
+          {[0, Math.PI / 3, (2 * Math.PI) / 3].map((r) => (
+            <mesh key={r} material={dark} rotation-z={r}>
+              <boxGeometry args={[0.64 * M, 0.04 * M, 0.04 * M]} />
+            </mesh>
+          ))}
+          <mesh material={dark} position-z={-0.07 * M} rotation-x={Math.PI / 2}>
+            <cylinderGeometry args={[0.06 * M, 0.06 * M, 0.16 * M, 16]} />
+          </mesh>
+        </group>
+        <mesh material={alarm} position={[door.r * 1.25, door.r * 0.9, 0.06 * M]}>
+          <sphereGeometry args={[0.06 * M, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        </mesh>
+      </group>
+      {/* Radiation warning sign. */}
+      <group position={[1.1 * M, FLOOR_Y + 1.9 * M, BACK_Z + 0.015 * M]}>
+        <mesh material={sign}>
+          <circleGeometry args={[0.3 * M, 40]} />
+        </mesh>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i} material={ink} position-z={0.002 * M}>
+            <ringGeometry args={[0.075 * M, 0.25 * M, 16, 1, Math.PI / 2 - Math.PI / 6 + (i * 2 * Math.PI) / 3, Math.PI / 3]} />
+          </mesh>
+        ))}
+        <mesh material={ink} position-z={0.002 * M}>
+          <circleGeometry args={[0.05 * M, 20]} />
+        </mesh>
+      </group>
+      {/* Ventilation pipes along the walls. */}
+      {[2.45, 2.62].map((y, i) => (
+        <mesh key={y} material={pipe} position={[0, FLOOR_Y + y * M, BACK_Z + (0.12 + i * 0.05) * M]} rotation-z={Math.PI / 2}>
+          <cylinderGeometry args={[(0.07 - i * 0.025) * M, (0.07 - i * 0.025) * M, 8 * M, 14]} />
+        </mesh>
+      ))}
+      <mesh material={pipe} position={[LEFT_X + 0.12 * M, FLOOR_Y + 2.45 * M, 0]} rotation-x={Math.PI / 2}>
+        <cylinderGeometry args={[0.07 * M, 0.07 * M, 6 * M, 14]} />
+      </mesh>
+      {/* Supply crates stacked in the corner. */}
+      {[
+        [2.1, 0, 0.55],
+        [2.75, 0, 0.5],
+        [2.4, 0.55, 0.45],
+      ].map(([x, y, s], i) => (
+        <mesh key={i} material={crate} position={[x * M, FLOOR_Y + (y + s / 2) * M, BACK_Z + 0.45 * M]} rotation-y={(hash01(i) - 0.5) * 0.3} castShadow={ctx.shadows} receiveShadow>
+          <boxGeometry args={[s * M, s * M, s * M]} />
+        </mesh>
+      ))}
+      {/* Terminal on the table. */}
+      <group position={[0.46 * M, 0, -0.3 * M]} rotation-y={-0.4}>
+        <mesh material={casing} position={[0, 17 * CM, -4 * CM]} castShadow={ctx.shadows}>
+          <boxGeometry args={[40 * CM, 34 * CM, 36 * CM]} />
+        </mesh>
+        <mesh material={screen} position={[0, 18 * CM, 14.1 * CM]}>
+          <planeGeometry args={[30 * CM, 23 * CM]} />
+        </mesh>
+        <pointLight position={[0, 18 * CM, 30 * CM]} color="#6aff9a" intensity={2.5 * ctx.practical} distance={1.4 * M} decay={1.6} />
+      </group>
+      <BunkerBulb ctx={ctx} y={FLOOR_Y + 1.95 * M} />
+    </group>
+  );
+}
+
 export function Props({ kinds, ctx }: { kinds: PropKind[]; ctx: PropContext }) {
   return (
     <>
@@ -765,6 +1126,14 @@ export function Props({ kinds, ctx }: { kinds: PropKind[]; ctx: PropContext }) {
             return <Station key={k} ctx={ctx} />;
           case 'zen':
             return <Zen key={k} ctx={ctx} />;
+          case 'office':
+            return <Office key={k} ctx={ctx} />;
+          case 'palms':
+            return <Palms key={k} ctx={ctx} />;
+          case 'lagoon':
+            return <Water key={k} kind="lagoon" ctx={ctx} />;
+          case 'bunker':
+            return <Bunker key={k} ctx={ctx} />;
           case 'mug':
             return <Mug key={k} ctx={ctx} />;
           case 'plants':

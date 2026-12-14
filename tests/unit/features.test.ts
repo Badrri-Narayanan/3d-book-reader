@@ -80,8 +80,8 @@ describe('comics', () => {
 });
 
 describe('environments, presets and viewpoints', () => {
-  it('has 16 scenarios plus the 3 classic looks, all internally consistent', () => {
-    expect(ENVIRONMENTS.filter((e) => !e.legacy)).toHaveLength(16);
+  it('has 19 scenarios plus the 3 classic looks, all internally consistent', () => {
+    expect(ENVIRONMENTS.filter((e) => !e.legacy)).toHaveLength(19);
     for (const e of ENVIRONMENTS) {
       expect(e.times).toContain(e.defaultTime);
       for (const t of e.times) {

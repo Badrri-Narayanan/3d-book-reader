@@ -137,3 +137,19 @@ export const SURFACE: Record<Exclude<SurfaceKind, 'none'>, { color: string; roug
   slab: { color: '#b9b3a8', roughness: 0.9, metalness: 0, texture: 'snow' },
   metal: { color: '#9aa4b2', roughness: 0.35, metalness: 0.7, texture: 'metal' },
 };
+
+/** Yellow-and-black warning chevrons for industrial trim. */
+export const hazardTexture = () =>
+  canvasTex('hazard', 128, (ctx) => {
+    ctx.fillStyle = '#d9a514';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#16150f';
+    for (let i = -128; i < 256; i += 64) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 32, 0);
+      ctx.lineTo(i + 160, 128);
+      ctx.lineTo(i + 128, 128);
+      ctx.fill();
+    }
+  });

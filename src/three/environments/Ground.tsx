@@ -1,12 +1,15 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import type { EnvironmentDef } from './types';
+import type { EnvironmentDef, PropKind } from './types';
 import { fabricTexture, groundTexture, SURFACE } from './envTextures';
 import { FLOOR_Y, M } from './shared';
 
+/** Props that enclose the scene in walls, so the book sits on a table above a floor. */
+const INDOOR_PROPS = new Set<PropKind>(['room', 'cabin', 'gothic', 'station', 'bunker']);
+
 /** Floor/terrain plus, where the scene calls for it, a table top or blanket under the book. */
 export function Ground({ env, shadows, detail }: { env: EnvironmentDef; shadows: boolean; detail: number }) {
-  const indoor = env.props.includes('room') || env.props.includes('cabin') || env.props.includes('gothic') || env.props.includes('station');
+  const indoor = env.props.some((p) => INDOOR_PROPS.has(p));
   const surface = env.surface === 'none' ? null : SURFACE[env.surface];
   // Outdoors the book rests on a blanket/slab on the ground; indoors on a table above the floor.
   const groundY = indoor && surface ? FLOOR_Y : -0.012;
@@ -40,7 +43,7 @@ export function Ground({ env, shadows, detail }: { env: EnvironmentDef; shadows:
 
   const legs = indoor && surface;
   // Shorelines: the land stops a little way behind the book and water takes over.
-  const shore = env.props.includes('ocean') || env.props.includes('lake');
+  const shore = env.props.includes('ocean') || env.props.includes('lake') || env.props.includes('lagoon');
   const top = { w: 1.4 * M, d: 0.9 * M, t: 0.04 * M };
   return (
     <group>
