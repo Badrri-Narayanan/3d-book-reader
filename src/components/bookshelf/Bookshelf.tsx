@@ -13,6 +13,7 @@ import { SAMPLE_BOOK } from '../../services/book/sampleBook';
 import { IndexedDbService } from '../../services/storage/IndexedDbService';
 import { navigate } from '../../app/router';
 import { InstallButton } from '../pwa/PwaUi';
+import { isDesktop } from '../../services/desktop/desktop';
 
 type SortKey = 'recent' | 'title' | 'author' | 'added';
 
@@ -28,6 +29,8 @@ export function Bookshelf() {
   const [removing, setRemoving] = useState<BookRecord | null>(null);
   const [clearing, setClearing] = useState<'reading' | 'all' | null>(null);
   const [usage, setUsage] = useState<{ usage: number; quota: number } | null>(null);
+  const desktop = isDesktop();
+  const place = desktop ? 'this app' : 'this browser';
 
   const onFiles = useCallback((files: File[]) => void importFiles(files), [importFiles]);
   const dragging = useFileDrop(onFiles);
@@ -173,7 +176,7 @@ export function Bookshelf() {
 
         <footer className="mt-20 border-t border-white/5 pt-6 text-xs text-parchment-200/50">
           <p>
-            Imported books are saved on this device and work offline; nothing is uploaded. Books, progress and bookmarks are stored only in this browser{usage ? ` (${formatBytes(usage.usage)} used)` : ''}. Clearing site data removes them — keep your original files.
+            Imported books are saved on this device and work offline; nothing is uploaded. Books, progress and bookmarks are stored only in {place}{usage ? ` (${formatBytes(usage.usage)} used)` : ''}. {desktop ? 'Removing the app’s data' : 'Clearing site data'} removes them — keep your original files.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="rounded-full border border-white/10 px-3 py-2 hover:bg-white/5" onClick={() => setClearing('reading')}>
@@ -192,7 +195,7 @@ export function Bookshelf() {
       <ConfirmDialog
         open={!!removing}
         title="Remove book?"
-        message={`“${removing?.title}” and its bookmarks and progress will be deleted from this browser.`}
+        message={`“${removing?.title}” and its bookmarks and progress will be deleted from ${place}.`}
         confirmLabel="Remove"
         danger
         onCancel={() => setRemoving(null)}
@@ -204,7 +207,7 @@ export function Bookshelf() {
       <ConfirmDialog
         open={!!clearing}
         title={clearing === 'all' ? 'Remove every book?' : 'Clear reading data?'}
-        message={clearing === 'all' ? 'All imported files, progress and bookmarks will be permanently deleted from this browser.' : 'Reading positions and bookmarks for all books will be deleted. Your books stay.'}
+        message={clearing === 'all' ? `All imported files, progress and bookmarks will be permanently deleted from ${place}.` : 'Reading positions and bookmarks for all books will be deleted. Your books stay.'}
         confirmLabel={clearing === 'all' ? 'Remove all' : 'Clear'}
         danger
         onCancel={() => setClearing(null)}

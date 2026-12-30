@@ -1,0 +1,73 @@
+# Packaging for the desktop app (npm run desktop:dist). The renderer is the ordinary web
+# build in dist/; electron/ compiles to dist-electron/. Every runtime dependency is already
+# bundled into dist/ by Vite, so node_modules is left out of the package.
+appId: io.github.badrri-narayanan.bookscape
+productName: Bookscape 3D
+artifactName: Bookscape-3D-${version}-${os}-${arch}.${ext}
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+  - "!node_modules"
+asar: true
+npmRebuild: false
+
+fileAssociations:
+  - ext: pdf
+    name: PDF Document
+    mimeType: application/pdf
+    role: Viewer
+    rank: Alternate
+  - ext: epub
+    name: EPUB Book
+    mimeType: application/epub+zip
+    role: Viewer
+  - ext: cbz
+    name: Comic Book Archive (ZIP)
+    mimeType: application/vnd.comicbook+zip
+    role: Viewer
+  - ext: cbr
+    name: Comic Book Archive (RAR)
+    mimeType: application/vnd.comicbook-rar
+    role: Viewer
+
+mac:
+  category: public.app-category.books
+  icon: build/icon-mac.png
+  # No Apple Developer certificate: sign ad hoc so Apple Silicon will run the app at all.
+  # The hardened runtime only matters for notarization and would break an ad hoc signature.
+  identity: "-"
+  hardenedRuntime: false
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+
+nsis:
+  oneClick: false
+  # One installer per architecture; the combined one is twice the download for no gain.
+  buildUniversalInstaller: false
+  allowToChangeInstallationDirectory: true
+
+linux:
+  icon: build/icon.png
+  category: Office
+  # Ties the running window to its launcher entry, so the dock shows the right icon and name.
+  syncDesktopName: true
+  maintainer: Badrri Narayanan S <Badrri-Narayanan@users.noreply.github.com>
+  target:
+    - target: AppImage
+      arch: [x64, arm64]
+    - target: deb
+      arch: [x64, arm64]
+
+# Releases are assembled by .github/workflows/desktop.yml, not uploaded by electron-builder.
+publish: null

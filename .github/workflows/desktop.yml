@@ -1,0 +1,114 @@
+name: Desktop app
+
+# Packages the Electron app for Linux, macOS and Windows. Each installer is built and tested
+# on its own operating system (macOS installers can only be built there, and the tests are
+# the only proof that the app starts on each system). Pushing a tag such as v0.1.0 also
+# collects the installers into a draft release.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - electron/**
+      - build/**
+      - tests/desktop/**
+      - electron-builder.yml
+      - playwright.desktop.config.ts
+      - tsconfig.electron.json
+      - package.json
+      - package-lock.json
+      - .github/workflows/desktop.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest }
+          - { name: macOS, os: macos-latest }
+          - { name: Windows, os: windows-latest }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the app and the desktop shell
+        run: npm run desktop:build
+
+      # Ubuntu runners block the unprivileged user namespaces Chromium's sandbox relies on.
+      - name: Allow the Chromium sandbox
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Desktop tests (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum npx playwright test -c playwright.desktop.config.ts
+        env:
+          CI: true
+
+      - name: Desktop tests
+        if: runner.os != 'Linux'
+        run: npx playwright test -c playwright.desktop.config.ts
+        env:
+          CI: true
+
+      - name: Package installers
+        run: npx electron-builder --publish never
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: bookscape-${{ matrix.name }}
+          path: |
+            release/*.dmg
+            release/*.exe
+            release/*.AppImage
+            release/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-test-report-${{ matrix.name }}
+          path: |
+            playwright-report-desktop
+            test-results
+          retention-days: 7
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          pattern: bookscape-*
+          merge-multiple: true
+
+      - name: Create a draft release with every installer
+        run: gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "Bookscape 3D $GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}

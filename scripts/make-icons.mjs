@@ -1,7 +1,8 @@
-// Renders the app icon (an open book with a brass spine) to PNGs at every size a PWA needs.
-// Usage: node scripts/make-icons.mjs  (uses Playwright's Chromium; outputs to public/icons)
+// Renders the app icon (an open book with a brass spine) to PNGs at every size a PWA needs,
+// plus the 1024 px sources electron-builder turns into .icns, .ico and Linux icons.
+// Usage: node scripts/make-icons.mjs  (uses Playwright's Chromium; outputs to public/icons and build)
 import { chromium } from '@playwright/test';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 const book = (scale) => `
   <g transform="translate(256 262) scale(${scale}) translate(-256 -262)">
@@ -14,7 +15,10 @@ const book = (scale) => `
     <path d="M256 150 V400" stroke="#d8b26a" stroke-width="9" stroke-linecap="round"/>
     <path d="M86 372 C142 358 206 366 256 400 C306 366 370 358 426 372 V388 C370 374 306 382 256 416 C206 382 142 374 86 388 Z" fill="#8a5a34"/>
   </g>`;
-const svg = (maskable) => `
+const tile = (maskable) => `${maskable ? '<rect width="512" height="512" fill="url(#bg)"/>' : '<rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>'}
+  <circle cx="256" cy="240" r="200" fill="url(#glow)"/>
+  ${book(maskable ? 0.72 : 0.9)}`;
+const svg = (maskable, tileScale) => `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <radialGradient id="bg" cx="50%" cy="30%" r="80%"><stop offset="0" stop-color="#3a2a1f"/><stop offset="0.6" stop-color="#1d1612"/><stop offset="1" stop-color="#120d0a"/></radialGradient>
@@ -22,9 +26,7 @@ const svg = (maskable) => `
     <linearGradient id="pageR" x1="1" x2="0"><stop offset="0" stop-color="#e9dcc0"/><stop offset="1" stop-color="#fbf6ec"/></linearGradient>
     <radialGradient id="glow" cx="50%" cy="45%" r="45%"><stop offset="0" stop-color="#ffcf8a" stop-opacity="0.35"/><stop offset="1" stop-color="#ffcf8a" stop-opacity="0"/></radialGradient>
   </defs>
-  ${maskable ? '<rect width="512" height="512" fill="url(#bg)"/>' : '<rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>'}
-  <circle cx="256" cy="240" r="200" fill="url(#glow)"/>
-  ${book(maskable ? 0.72 : 0.9)}
+  ${tileScale ? `<g transform="translate(256 256) scale(${tileScale}) translate(-256 -256)">${tile(maskable)}</g>` : tile(maskable)}
 </svg>`;
 
 const outputs = [
@@ -34,15 +36,19 @@ const outputs = [
   ['maskable-192.png', 192, true],
   ['apple-touch-icon.png', 180, true],
   ['favicon-32.png', 32, false],
+  ['../../build/icon.png', 1024, false],
+  // macOS draws no mask of its own: Apple's grid puts an 824 px tile on the 1024 px canvas.
+  ['../../build/icon-mac.png', 1024, false, 824 / 960],
 ];
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ deviceScaleFactor: 1 });
-for (const [name, size, maskable] of outputs) {
+mkdirSync(new URL('../build/', import.meta.url), { recursive: true });
+for (const [name, size, maskable, tileScale] of outputs) {
   await page.setViewportSize({ width: size, height: size });
-  await page.setContent(`<html><body style="margin:0;background:transparent">${svg(maskable).replace('width="512" height="512"', `width="${size}" height="${size}"`)}</body></html>`);
+  await page.setContent(`<html><body style="margin:0;background:transparent">${svg(maskable, tileScale).replace('width="512" height="512"', `width="${size}" height="${size}"`)}</body></html>`);
   writeFileSync(new URL(`../public/icons/${name}`, import.meta.url), await page.screenshot({ omitBackground: !maskable, clip: { x: 0, y: 0, width: size, height: size } }));
 }
 writeFileSync(new URL('../public/icons/icon.svg', import.meta.url), svg(false));
 await browser.close();
-console.log('Icons written to public/icons');
+console.log('Icons written to public/icons and build');

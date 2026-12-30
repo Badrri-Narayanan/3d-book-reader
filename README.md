@@ -18,6 +18,7 @@ Read your PDF, EPUB and comic books as physical 3D books in the browser: covers 
 - **A4 sheets for PDFs.** In the flat views, each PDF page sits on an A4 sheet that matches its own orientation, so a mix of A4, US Letter, landscape and odd-sized pages lines up neatly. Pages are scaled to fit, never stretched or cropped. Text can be selected and copied, and zoom offers Fit width, Fit page, Actual size and steps. EPUBs and comics keep their natural shape.
 - **Links that work.** Links in PDFs and EPUBs are clickable in every view, the 3D book included: contents entries, cross-references and footnotes jump to their page, and web links open in a new tab.
 - **Installable and offline.** Bookscape is a progressive web app: install it from the bookshelf (or follow the steps it shows for iPhone and iPad), and it then opens offline, along with every book you have imported.
+- **A desktop app too.** The same reader is packaged for Linux, macOS and Windows, where it opens PDF, EPUB, CBZ and CBR files straight from your file manager. See [Desktop app](#desktop-app).
 - **A personal library.** Import by drag and drop or file picker, with progress and cancel. The library supports search and sort, editable titles and authors, a "continue reading" shelf, saved reading progress and bookmarks.
 - **Responsive and accessible.** You get a single page in portrait and a two-page spread when there is room. The camera re-frames itself on resize, rotation and fullscreen. Touch, mouse, pen and keyboard all work. The app respects reduced-motion settings, and there is a flat fallback when WebGL is unavailable.
 
@@ -39,6 +40,11 @@ npm run dev          # http://localhost:5173
 | `npm test` | Vitest unit and React Testing Library UI tests |
 | `npm run test:e2e` | Playwright browser tests against the production build under `/bookscape-3d/` |
 | `npm run fixtures` | Regenerate the PDF/EPUB test documents in `tests/fixtures/` |
+| `npm run desktop:dev` | The desktop app against the development server, with hot reload |
+| `npm run desktop:start` | Build everything and run the desktop app from the production bundle |
+| `npm run desktop:pack` | Build an unpacked desktop app in `release/` (a quick packaging check) |
+| `npm run desktop:dist` | Build installers for the operating system you are on, in `release/` |
+| `npm run test:desktop` | Playwright tests that drive the real desktop app |
 
 The first time you run the end-to-end tests, run `npx playwright install chromium`.
 
@@ -71,9 +77,45 @@ On Chrome, Edge and Android, the **Install app** button on the bookshelf install
 
 A service worker, scoped to the site's own path, caches the app itself (scripts, styles, the pdf.js worker, the RAR decoder, icons) when you first visit, so the app works without a network from then on. Your books are already stored on your device, so every book you have imported opens offline. Documents are never cached automatically from anywhere else, and nothing is uploaded. When a new version is deployed, a banner offers to reload; your library and reading position are kept. An indicator appears while you are offline. Mouse-wheel zoom is off by default so that scrolling never moves the book by accident. You can enable it in Settings.
 
+## Desktop app
+
+Bookscape is also a desktop app for Linux, macOS and Windows. It is an [Electron](https://www.electronjs.org/) shell around the same production bundle that is deployed to the web, so every feature behaves the same; Electron brings its own Chromium, which keeps WebGL, pdf.js and read aloud consistent on all three systems.
+
+```bash
+npm run desktop:dev      # develop: Vite dev server + the desktop window, with hot reload
+npm run desktop:start    # run the production bundle in the desktop window
+npm run desktop:dist     # build installers for the system you are on, into release/
+npm run desktop:dist -- --mac --linux --win   # on a Mac: all three at once
+```
+
+| System | Installers | Can be built on |
+|---|---|---|
+| macOS | `.dmg` for Apple Silicon (arm64) and Intel (x64) | macOS only |
+| Windows | NSIS `.exe` installer for x64 and arm64 | Windows, macOS |
+| Linux | `.AppImage` and `.deb` for x64 and arm64 | Linux, macOS |
+
+`.github/workflows/desktop.yml` builds each system's installers on that system in parallel, runs the desktop tests there, and attaches the installers to the workflow run. To publish a version, set `version` in `package.json`, then push a matching tag (`git tag v0.2.0 && git push origin v0.2.0`): the workflow collects every installer into a **draft** GitHub release for you to review and publish.
+
+**What the desktop app adds**
+
+- **Open books from the system.** Double-click a PDF, EPUB, CBZ or CBR, use *Open with*, drop files on the window, or choose **File → Open…** (`Ctrl/⌘+O`). One file opens straight in the reader. A book that is already in your library is opened, not imported a second time.
+- **One window.** Opening another file while the app is running hands it to the window you already have.
+- **Its own library.** Books and settings live in the app's data folder (`~/Library/Application Support/Bookscape 3D` on macOS, `%APPDATA%\Bookscape 3D` on Windows, `~/.config/Bookscape 3D` on Linux). The library is separate from the one in your browser, and updating the app keeps it.
+- **Web links open in your browser**, never inside the app window. The window remembers its size and position.
+
+**Things to know**
+
+- **The installers are not code-signed.** On macOS the app is signed ad hoc and not notarised, so the first launch needs *right-click → Open* (or **System Settings → Privacy & Security → Open Anyway**). On Windows, SmartScreen shows *More info → Run anyway*. Signing needs an Apple Developer ID and a Windows certificate; add them to `electron-builder.yml` and the workflow's secrets when you have them.
+- **Linux.** Make the AppImage executable (`chmod +x`) before running it. Ubuntu 24.04 and later restrict the sandbox that AppImages rely on, so prefer the `.deb` there. Read aloud needs `speech-dispatcher` and a voice installed.
+- **No automatic updates.** Install a newer version over the old one; your library is kept.
+- **Fonts still come from Google Fonts**, as on the web. Without a network connection, text falls back to system fonts unless the fonts are still in the app's cache.
+
+**How it is built.** `electron/main.ts` serves `dist/` from a private `app://bookscape` origin instead of `file://`, so module workers, WebAssembly and IndexedDB behave as they do on https. That origin is where the library is stored, so it must never change. The page runs sandboxed with context isolation and no Node.js access. `electron/preload.cts` exposes a single function through which the shell announces opened files, each as a one-time URL the page can fetch; the page cannot read anything else from disk. The service worker is not used on the desktop, because the app's files are already in the package. `electron-builder.yml` holds the packaging and file-association settings, and the icons in `build/` are drawn by `scripts/make-icons.mjs`.
+
 ## Architecture
 
 ```
+electron/           Desktop shell: main process (window, app:// origin, file opening, menu) and preload bridge
 src/
 ├── app/            App shell and hash router (works under any GitHub Pages subpath)
 ├── components/     React UI: bookshelf, import flow, reader toolbars, panels, settings
@@ -93,7 +135,8 @@ src/
 │   ├── animation/  GSAP animators for page turns and cover open/close
 │   └── themes/     RealisticTheme, StylizedTheme
 ├── services/       IndexedDB and localStorage, import pipeline, metadata,
-│                   search/ (full-text), speech/ (read aloud), audio/ (synthesised ambience)
+│                   search/ (full-text), speech/ (read aloud), audio/ (synthesised ambience),
+│                   desktop/ (files opened through the desktop shell)
 ├── store/          Zustand stores: books, reader, theme, settings, reading mode, search,
 │                   speech, environment, audio
 └── utils/          Quality detection, layout decision, maths
@@ -157,5 +200,6 @@ The build uses relative asset URLs (`base: './'`) and hash routing (`#/read/<id>
 - **Unit (Vitest), viewer:** A4 sheet shapes, fit-width and fit-page sizing, zoom steps, and the automatic choice of view.
 - **UI (React Testing Library):** the bookshelf's empty state and search, accessible reader controls, and theme switching that leaves reading state untouched.
 - **End-to-end (Playwright, production build under a subpath):** importing a CBZ manga (natural page order, right-to-left keyboard direction) and a CBR (thumbnails, jumping to a page), and rejecting a fake CBR; searching with highlights and next/previous; Go to Page; Night mode and Night Light persisting across fullscreen and reload; switching every camera viewpoint; previewing, applying and remembering environments; mood presets; starting the soundscape (and confirming it does not autoplay after a reload); rendering all 19 environments without console errors; opening the sample book; turning pages by button, keyboard and drag; restoring progress after a refresh; importing a PDF (outline used as the TOC) and an EPUB (metadata, cover and chapters); keeping bookmarks across a refresh; rejecting invalid and corrupted files; switching themes; loading the worker and assets under the subpath; fitting nine device viewports from 360×640 to 2560×1440 without horizontal overflow; keeping controls on screen; rotating the device mid-turn; and entering and leaving fullscreen. New: on an emulated Pixel 7, taps and swipes turn pages in the 3D book (portrait and landscape) and in the single-page viewer; switching between all four views keeps the reading position and is remembered; single and two-page navigation; mixed A4, Letter, landscape and square pages sit on A4 sheets of the right orientation; text selection and links (external and internal); lazy rendering of a 400-page PDF; zoom presets; a valid manifest and icons under the subpath; a service worker scoped to the subpath; and the app, the sample and an imported PDF opening with the server shut down.
+- **Desktop (Playwright driving Electron):** the app starts on the bookshelf from its `app://` origin with no install button, no service worker and no Node.js access in the page; the sample opens in 3D and turns a page without console errors; a PDF passed by the operating system opens in the reader, survives a restart and is not imported twice; an EPUB, a CBZ and a CBR opened together land on the shelf (the CBR through the WebAssembly decoder); and web links go to the system browser instead of a new window. Set `BOOKSCAPE_DESKTOP_EXECUTABLE` to a packaged executable to run the same tests against the app as it ships.
 
 Fixtures are generated by `scripts/make-fixtures.mjs`: a small PDF with an outline, a vector chart, a table, links, and pages in A4, US Letter, landscape and square sizes, a 400-page PDF, a landscape slide deck, two EPUBs, a manga CBZ with `ComicInfo.xml`, a CBR (written by a minimal RAR 4 encoder in the script, so no RAR tool is required), and deliberately broken files.
