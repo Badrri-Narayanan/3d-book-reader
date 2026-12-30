@@ -1,5 +1,6 @@
 import { usePwaStore, type BeforeInstallPromptEvent } from '../../store/pwaStore';
 import { useBookStore } from '../../store/bookStore';
+import { isDesktop } from '../desktop/desktop';
 
 let waiting: ServiceWorker | null = null;
 
@@ -29,7 +30,8 @@ export function initPwa(): void {
     void useBookStore.getState().importFiles(list);
   });
 
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  // The desktop app ships its files inside the package, so there is nothing to cache or update.
+  if (!import.meta.env.PROD || isDesktop() || !('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('./sw.js', { scope: './' })

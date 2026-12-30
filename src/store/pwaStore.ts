@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isDesktop } from '../services/desktop/desktop';
 
 /** Chromium's install prompt event (not yet in the DOM typings). */
 export interface BeforeInstallPromptEvent extends Event {
@@ -21,7 +22,7 @@ const standalone = () =>
 
 export const usePwaStore = create<PwaState>((set) => ({
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
-  installed: standalone(),
+  installed: standalone() || isDesktop(),
   installEvent: null,
   updateReady: false,
   offlineReady: false,

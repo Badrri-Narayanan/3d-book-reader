@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { initPwa } from './services/pwa/pwa';
+import { initDesktop } from './services/desktop/desktop';
 import './styles/index.css';
 import { useReaderStore } from './store/readerStore';
 import { useSettingsStore } from './store/settingsStore';
@@ -21,6 +22,7 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 initPwa();
+initDesktop();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
